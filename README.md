@@ -1,4 +1,4 @@
-# TravelSlot V7 — API Rakum
+# TravelSlot V8 — API Rakum
 
 Platform pengecekan kuota wisata berbasis web/PWA dan REST API. **Development preview, belum siap produksi.**
 
@@ -58,7 +58,7 @@ Kategori → kawasan → destinasi → loket. Destinasi dapat mewarisi API kateg
 - QRIS/webhook, pengelolaan lisensi lengkap, monitoring dan PWA lanjutan.
 - Deployment staging, pengujian end-to-end, kemudian produksi.
 
-## Windows / VS Code (V7)
+## Windows / VS Code (V8)
 
 Install Node.js 22 and Docker Desktop with Compose v2, then open this folder in VS Code. Run `setup.bat` once and `start.bat` afterwards. Database uses localhost:3307, Redis localhost:6380, backend 3118, frontend 5173. Setup generates local random secrets and preserves existing configuration. Create admin in a separate CMD terminal:
 
