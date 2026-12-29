@@ -42,10 +42,11 @@ Backend default port 3118. Untuk deployment, sajikan frontend dist melalui Nginx
 ## Pengujian
 
 ```bash
-node --test backend/test/adapter.test.js
+node --test backend/test/*.test.js
+cd frontend && npm install && npm run build
 ```
 
-Fixture kalender dan respons kuota simulasi bukan pengujian API live. Build frontend, integrasi database/cache dan end-to-end belum diverifikasi.
+Pengecekan lokal terakhir: 12/12 unit test lulus dan production build frontend berhasil. Fixture kalender dan respons kuota masih simulasi; integrasi sumber live, database/cache, dan end-to-end belum diuji.
 
 ## Alur dan keamanan
 
