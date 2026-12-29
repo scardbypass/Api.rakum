@@ -75,3 +75,114 @@ Admin can edit the existing plan or set `active:false` to hide it. Existing orde
 A background worker checks pending orders with a provider ID every 30 seconds (up to 20 per pass); the UI can also check. Webhook is not implemented: the payment detail endpoint is the source of truth. If creation failed before the provider ID was saved, resume from the same order (same idempotency key) in the payment history. Refund handling requires manual administrative review; this release does not issue refunds or revoke license days.
 
 Official contract: https://docs.bayargo.id/openapi/core-api.yaml
+
+## V11 — Developer quick start
+
+Base URL (production): `https://vista.scard-project.id/api/v1`.
+Use a server-side environment variable `VISTA_API_KEY`; never embed your secret in a website or app distributed to users. Generate/rotate the key from the account's API page. Rotating immediately invalidates the old key. Trial accounts have the same API access while their license is active.
+
+### 1. Find a destination
+
+```bash
+curl -H "Authorization: Bearer $VISTA_API_KEY" \
+  'https://vista.scard-project.id/api/v1/destinations'
+```
+
+Example response (illustrative):
+```json
+[{"id":1,"name":"Ranu Kumbolo","alias":"rakum semeru","area":"TN Bromo Tengger Semeru","category":"Taman Nasional"}]
+```
+`category` is the Kawasan shown in V11. The legacy `area` field remains for old clients.
+
+### 2. Find a counter (loket)
+
+```bash
+curl -H "Authorization: Bearer $VISTA_API_KEY" \
+  'https://vista.scard-project.id/api/v1/destinations/1/counters'
+```
+```json
+[{"id":1,"name":"Ranupani","duration":2,"min_booking":2,"low_quota_threshold":20}]
+```
+Use the returned numeric ID, not the external UID.
+
+### 3. Fetch the monthly calendar
+
+```bash
+curl --max-time 180 -H "Authorization: Bearer $VISTA_API_KEY" \
+  'https://vista.scard-project.id/api/v1/quota?counter=1&month=2027-01'
+```
+```json
+{
+  "month": "2027-01",
+  "dates": [
+    {"start":"2027-01-07","end":"2027-01-08","status":"available","quota":172,"min_booking":2,"bookable":true},
+    {"start":"2027-01-08","end":"2027-01-09","status":"full","quota":1,"min_booking":2,"bookable":false},
+    {"start":"2027-01-09","end":"2027-01-10","status":"closed","quota":null,"min_booking":2,"bookable":false}
+  ],
+  "checked_at":"2027-01-01T00:00:00.000Z"
+}
+```
+This is simulated, shortened sample data. Actual results include every start date. `bookable` indicates sufficient reported slots, not a guaranteed reservation. A real booking must be completed through the applicable official booking system.
+
+| Field/status | Meaning |
+|---|---|
+| start/end | Inclusive date range, YYYY-MM-DD, Jakarta calendar |
+| available | Enough reported slots |
+| limited | Low reported quota but meets minimum |
+| full | Zero or below minimum (Rakum: 1 slot is full) |
+| closed | Administrative closure or outside booking window |
+| past | Start date has passed |
+| error | Source error, not evidence of full quota |
+| quota | Original remaining slots, or null if unknown/not applicable |
+| checked_at | ISO timestamp of source check; use cache, avoid repeated calls |
+
+### Node.js / WhatsApp bot
+
+```js
+const base = 'https://vista.scard-project.id/api/v1';
+const query = new URLSearchParams({counter:'1',month:'2027-01'});
+const response = await fetch(base + '/quota?' + query, {
+  headers: {Authorization: 'Bearer ' + process.env.VISTA_API_KEY},
+  signal: AbortSignal.timeout(180000)
+});
+if (!response.ok) throw new Error('Vista HTTP ' + response.status);
+const data = await response.json();
+const available = data.dates.filter(day => day.bookable);
+console.log(available);
+```
+
+### Python
+
+```python
+import os, requests
+response = requests.get(
+    "https://vista.scard-project.id/api/v1/quota",
+    params={"counter": 1, "month": "2027-01"},
+    headers={"Authorization": "Bearer " + os.environ["VISTA_API_KEY"]},
+    timeout=180
+)
+response.raise_for_status()
+print([d for d in response.json()["dates"] if d["bookable"]])
+```
+
+### Web account and trial configuration
+
+| Method | Path | Access | Body / response |
+|---|---|---|---|
+| GET | /trial | Public | `{"enabled":false,"days":7}` |
+| GET | /me | Login JWT | Account, owner, phone, expires_at, trial_granted_at |
+| PATCH | /me | Login JWT | Edit own name, owner, phone; cannot change role/license/email |
+| GET | /admin/trial | Admin JWT | Trial policy |
+| PATCH | /admin/trial | Admin JWT | `{"enabled":true}` |
+
+Trial defaults OFF and is only granted at registration if enabled. Disabling it stops future grants, does not revoke current trial/paid expiry. Existing users are unchanged; email uniqueness is enforced by the DB, phone verification and stronger trial abuse prevention are not yet implemented.
+
+### Three-level catalog
+
+Admin UI uses Kawasan (`categories`), Destinasi (`destinations`), Loket (`counters`). Existing destination and counter IDs are preserved. Create/update destinations using `category_id` instead of `area_id`; the backend resolves the hidden legacy area automatically.
+
+Example admin create destination body:
+```json
+{"name":"Ranu Kumbolo","category_id":1,"alias":"rakum semeru","slug":"gunung-semeru-tn-bromo-tengger-semeru","api_mode":"inherit","config":null,"active":true}
+```
+Old area endpoints remain for compatibility. Deleting a category with any destination returns HTTP 409; when an administrator explicitly deletes an empty category, unused legacy areas are removed together with it. Other destination data is preserved.

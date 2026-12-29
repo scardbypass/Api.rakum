@@ -92,3 +92,9 @@ V10 local verification:
 - Node syntax check server.js, licenses.js and bayargo.js passed.
 - No real funds, gateway credentials, or live checkout used.
 - Database transaction / migration and browser end-to-end not run (runtime unavailable).
+
+V11 local verification:
+- 24/24 Node unit tests passed (including 6 new profile, trial switch and category resolver cases).
+- Frontend production build passed; lucide-react emitted non-blocking "use client" bundler warnings.
+- Node syntax check backend/server.js passed.
+- Browser runtime unavailable and no live MariaDB or gateway test performed. SQL migration and live E2E need staging verification.

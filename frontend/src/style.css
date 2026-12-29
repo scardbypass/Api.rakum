@@ -32,3 +32,35 @@
 [data-theme=dark] .bottom-nav{background:#172941ed;box-shadow:0 12px 38px #0006,inset 0 1px 1px #ffffff12}
 [data-theme=dark] .bottom-nav button,[data-theme=dark] .desktop-nav button{color:#a5b5ce}
 [data-theme=dark] .bottom-nav button.active,[data-theme=dark] .desktop-nav button.active{color:#d3e7ff;box-shadow:inset 0 1px 0 #ffffff12}
+
+/* Compact native-style navigation, sliding selected tab */
+.vista-nav{--nav-pad:6px;gap:0;padding:var(--nav-pad);border-radius:25px;width:min(calc(100% - 28px),490px);bottom:calc(12px + env(safe-area-inset-bottom));isolation:isolate}
+.vista-nav .nav-slider{position:absolute;z-index:-1;left:var(--nav-pad);top:var(--nav-pad);bottom:var(--nav-pad);width:calc((100% - 2 * var(--nav-pad))/var(--nav-count));transform:translateX(calc(var(--nav-index)*100%));border-radius:19px;background:linear-gradient(145deg,#eaf5ff,#cfe3ff);border:1px solid #ffffffa6;box-shadow:inset 0 1px 1px #fff,0 3px 11px #2062be15;transition:transform .36s cubic-bezier(.22,.8,.23,1)}
+.vista-nav button{padding:9px 1px 8px;gap:4px;border-radius:18px;position:relative;min-height:56px;background:transparent!important;box-shadow:none!important;color:#687f9c;transition:color .22s}
+.vista-nav button.active{color:#135cd0;font-weight:700}
+.vista-nav button svg{transition:transform .3s cubic-bezier(.22,.8,.23,1);flex:none}
+.vista-nav button.active svg{transform:translateY(-1px) scale(1.08)}
+.vista-nav button small{font-size:10px;line-height:13px;white-space:nowrap}
+.desktop-nav button svg{flex:none}
+[data-theme=dark] .vista-nav .nav-slider{background:linear-gradient(145deg,#314f7a,#203a60);border-color:#6585b342;box-shadow:inset 0 1px 1px #ffffff18,0 3px 10px #0003}
+[data-theme=dark] .vista-nav button.active{color:#d2e7ff}
+.theme-switch span{display:flex;justify-content:center;align-items:center}
+.ios-toggle{position:relative;width:49px;height:29px;border-radius:20px;background:#b6c5d7;border:0;padding:3px;flex:none;transition:background .2s}
+.ios-toggle i{display:block;width:23px;height:23px;border-radius:50%;background:white;box-shadow:0 2px 5px #0002;transition:transform .24s ease}
+.ios-toggle[aria-checked=true]{background:#287def}.ios-toggle[aria-checked=true] i{transform:translateX(20px)}
+.trial-icon{display:grid;place-items:center;width:43px;height:43px;background:#dfedff;color:#2168ce;border-radius:13px;flex:none}
+.trial-card p{margin-top:13px;color:var(--muted);font-size:13px}
+[data-theme=dark] .trial-icon{background:#29476c;color:#a8ceff}
+.edit-sheet h2 svg{vertical-align:middle;margin-right:4px}
+.doc-base,.doc-url{display:grid;gap:5px;padding:12px;margin:12px 0;background:var(--glass);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.doc-base code,.doc-url code{font-size:12px;word-break:break-all}.doc-url b{font-size:11px;color:#168855}
+.doc-steps{display:grid;gap:7px;margin:15px 0}.tools-panel .doc-steps button{display:flex;align-items:center;gap:10px;text-align:left;background:var(--glass);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.tools-panel .doc-steps button.active{border-color:#3a83e7;background:#e5f1ff;color:#1656b6}
+.doc-steps button>span{font-size:10px;font-weight:750;color:#168855}.doc-steps button small{display:block}
+.tools-panel .doc-langs button{padding:7px 8px;background:transparent;color:var(--muted);box-shadow:none;border:0;min-height:34px}
+.tools-panel .doc-langs button.active{background:white;color:#1768db}
+.doc-defs{margin:10px 0}.doc-defs>div{display:grid;grid-template-columns:minmax(90px,28%) 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}.doc-defs dt{font-family:monospace;color:var(--blue)}.doc-defs dd{margin:0;color:var(--muted)}
+[data-theme=dark] .tools-panel .doc-steps button.active,[data-theme=dark] .tools-panel .doc-langs button.active{background:#294971;color:#c2dcff}
+@media(prefers-reduced-motion:reduce){.vista-nav .nav-slider,.vista-nav button svg,.ios-toggle i{transition:none}.content{animation:none}}
+.auth-card .trial-offer{background:#e4f1ff;border:1px solid #d4e5ff;color:#245a9e;border-radius:12px;padding:10px 12px;margin:10px 0;font-weight:650}
+[data-theme=dark] .auth-card .trial-offer{background:#253f64;border-color:#3b5a87;color:#c1dcff}
