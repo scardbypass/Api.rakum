@@ -1,4 +1,4 @@
-# TravelSlot V8 — API Rakum
+# Vista API — TravelSlot
 
 Platform pengecekan kuota wisata berbasis web/PWA dan REST API. **Development preview, belum siap produksi.**
 
@@ -116,3 +116,6 @@ pm2 save
 - Account → Edit profil: edit name, owner and WhatsApp. No verified WhatsApp identity yet.
 - Developer API includes request samples in cURL, Node.js, Python, PHP, and a live request tester.
 - Native-style bottom navigation uses a sliding active indicator with reduced-motion support.
+
+## V12 — Vista API branding
+The user navigation now has four tabs: Beranda, Kalender, API, Akun. License purchase and history remain available through the header's expiry indicator and the Account page. New mountain/API logo is bundled locally, with 192px and 512px PNG app icons. The database, old session storage key and backend API paths are unchanged.

@@ -35,12 +35,12 @@ export function Licenses({api,refreshProfile,daysLeft}){
     const result=await api('license/orders',{plan_id:planId,id});
     idRef.current=null;S(result);await load();if(result.status==='paid')await refreshProfile();
   }
-  return <><div className="page-title"><h1>Lisensi Vista</h1><p>Aktifkan atau perpanjang akses kalender dan API.</p></div>
+  return <><div className="page-title"><h1>Lisensi Vista API</h1><p>Aktifkan atau perpanjang akses kalender dan API.</p></div>
     <div className="license-card"><small>Masa aktif akun</small><strong>{daysLeft} hari</strong><span>{daysLeft?'Lisensi aktif':'Lisensi belum aktif'}</span></div>
     <Alert error={error}/>{initial?<p className="empty-state">Memuat paket…</p>:<>
     {!enabled&&<p className="notice">Pembayaran belum diaktifkan oleh admin.</p>}
     <div className="section-title"><h2>Pilih paket</h2></div>
-    <div className="plan-grid">{plans.map(p=><section key={p.id} className="glass card plan-card"><small>Lisensi Vista</small><h2>{p.days===30?'1 bulan':p.days===90?'3 bulan':p.days===180?'6 bulan':p.days===365?'1 tahun':p.days+' hari'}</h2><strong>{rupiah(p.price)}</strong><p className="muted">{p.days} hari akses</p><button className="primary" disabled={busy||!enabled} onClick={()=>{if(confirm('Buat pembayaran '+rupiah(p.price)+' untuk '+p.days+' hari?'))task(()=>create(p.id))}}>Beli lisensi</button></section>)}</div>
+    <div className="plan-grid">{plans.map(p=><section key={p.id} className="glass card plan-card"><small>Lisensi Vista API</small><h2>{p.days===30?'1 bulan':p.days===90?'3 bulan':p.days===180?'6 bulan':p.days===365?'1 tahun':p.days+' hari'}</h2><strong>{rupiah(p.price)}</strong><p className="muted">{p.days} hari akses</p><button className="primary" disabled={busy||!enabled} onClick={()=>{if(confirm('Buat pembayaran '+rupiah(p.price)+' untuk '+p.days+' hari?'))task(()=>create(p.id))}}>Beli lisensi</button></section>)}</div>
     {!plans.length&&<p className="empty-state">Belum ada paket yang tersedia.</p>}</>}
     {selected&&<Payment order={selected} busy={busy} onCheck={()=>task(()=>check(selected))} onResume={()=>task(()=>create(selected.plan_id,selected.id))}/>}
     <div className="section-title"><h2>Riwayat pembayaran</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{await load();await refreshProfile()})}>Refresh</button></div>

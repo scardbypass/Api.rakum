@@ -98,3 +98,8 @@ V11 local verification:
 - Frontend production build passed; lucide-react emitted non-blocking "use client" bundler warnings.
 - Node syntax check backend/server.js passed.
 - Browser runtime unavailable and no live MariaDB or gateway test performed. SQL migration and live E2E need staging verification.
+
+V12 local verification:
+- 24/24 Node tests passed.
+- Frontend production build passed, including the new four-tab navigation and Vista API assets.
+- Browser visual/end-to-end not tested (local browser runtime unavailable).

@@ -64,3 +64,13 @@
 @media(prefers-reduced-motion:reduce){.vista-nav .nav-slider,.vista-nav button svg,.ios-toggle i{transition:none}.content{animation:none}}
 .auth-card .trial-offer{background:#e4f1ff;border:1px solid #d4e5ff;color:#245a9e;border-radius:12px;padding:10px 12px;margin:10px 0;font-weight:650}
 [data-theme=dark] .auth-card .trial-offer{background:#253f64;border-color:#3b5a87;color:#c1dcff}
+
+/* Vista API visual identity */
+.brand{gap:8px}
+.brand .brand-mark{width:40px;height:40px;object-fit:contain;flex:none;background:none;box-shadow:0 4px 12px #1768db1a;border-radius:11px}
+.brand b{display:inline-flex;align-items:baseline;gap:5px;font-size:28px;letter-spacing:-1.4px;line-height:1.05;font-weight:800}
+.brand b .brand-api{font-size:11px;letter-spacing:1px;font-weight:850;color:#267be5}
+.auth-art .brand b .brand-api{color:#d2e8ff}
+[data-theme=dark] .brand b .brand-api{color:#8cc4ff}
+[data-theme=dark] .splash{background:radial-gradient(circle at 30% 20%,#29476f,#101c30 65%)}
+@media(max-width:400px){.topbar .brand{gap:5px}.topbar .brand b{font-size:23px;letter-spacing:-1px;gap:3px}.topbar .brand .brand-api{font-size:9px;letter-spacing:.65px}.topbar .brand .brand-mark{width:32px;height:32px;border-radius:9px}}

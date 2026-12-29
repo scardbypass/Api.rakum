@@ -1,1 +1,1 @@
-{"name":"Vista · TravelSlot","short_name":"Vista","start_url":"/","display":"standalone","background_color":"#edf4ff","theme_color":"#edf4ff","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{"name": "Vista API", "short_name": "Vista API", "start_url": "/", "display": "standalone", "background_color": "#edf4ff", "theme_color": "#edf4ff", "icons": [{"src": "/vista-api-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/vista-api-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}
