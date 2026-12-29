@@ -1,35 +1,75 @@
-# TravelSlot — API Rakum
+# TravelSlot V7 — API Rakum
 
-Platform pengecekan kuota destinasi wisata berbasis web/PWA dan REST API.
+Platform pengecekan kuota wisata berbasis web/PWA dan REST API. **Development preview, belum siap produksi.**
 
-> Status: V6 development preview. Source code lengkap belum diunggah. Belum siap produksi.
+## Struktur
 
-## Arsitektur
+| Path | Fungsi |
+|---|---|
+| `backend/` | Fastify REST API, autentikasi, adapter sumber, pengujian |
+| `frontend/` | React, admin, kalender, API playground, PWA |
+| `schema.sql` | Skema MariaDB untuk instalasi baru |
+| [docs/API.md](docs/API.md) | Referensi endpoint dan contoh request/response |
+| [docs/test-results.txt](docs/test-results.txt) | Hasil pengujian lokal adapter |
 
-- Frontend: React 19, Vite 6, PWA.
-- Backend: Node.js 22, Fastify 5, JWT, Argon2.
-- Database: MariaDB; cache: Redis.
-- Katalog: kategori → kawasan → destinasi → loket.
-- API sumber: konfigurasi kategori atau adapter khusus destinasi.
-- Kuota: on-demand per bulan, tanpa polling otomatis.
+## Instalasi lokal
 
-## Struktur paket V6
+Prasyarat: Node.js 22, MariaDB, Redis. Gunakan database baru dan akun database khusus, jangan gunakan database proyek lain.
 
-```text
-backend/       REST API, adapter, pengujian
-frontend/      React, PWA, admin, API playground
-docs/          Referensi API dan hasil pengujian
-schema.sql     Skema database awal
+```bash
+sudo mariadb < schema.sql
+cd backend
+npm install
+cp .env.example .env
+# Edit .env: kredensial database dan JWT_SECRET acak (openssl rand -hex 32)
+read -s ADMIN_PASSWORD; export ADMIN_PASSWORD
+npm run admin -- admin@example.com
+unset ADMIN_PASSWORD
+npm start
 ```
 
-## Instalasi setelah source code tersedia
+Terminal lain dari root proyek:
 
-Gunakan database MariaDB baru, Redis, dan Node.js 22. Impor `schema.sql` sekali. Salin `backend/.env.example` menjadi `.env` dan isi kredensial lokal. Jalankan `npm install` pada backend dan frontend. Backend: `npm start`. Frontend: `npm run dev` atau `npm run build`.
+```bash
+cd frontend
+npm install
+npm run dev
+# Build: npm run build
+```
 
-## REST API
+Backend default port 3118. Untuk deployment, sajikan frontend dist melalui Nginx HTTPS dan proxy /api/ ke backend.
 
-Prefix `/api/v1`. Bearer JWT atau API key sesuai endpoint. Contoh: `GET /api/v1/quota?counter=1&month=2027-01`. Dokumentasi lengkap direncanakan di `docs/API.md`.
+## Pengujian
 
-## Keamanan dan batasan
+```bash
+node --test backend/test/adapter.test.js
+```
 
-Jangan commit `.env`, password, token, API key atau data pelanggan. Sumber eksternal default nonaktif hingga izin dan kontrak API diverifikasi. Pengujian lokal adapter bukan bukti koneksi live. Build frontend, integrasi MariaDB/Redis, QRIS, 2FA, dan pengujian end-to-end masih perlu diselesaikan.
+Fixture kalender dan respons kuota simulasi bukan pengujian API live. Build frontend, integrasi database/cache dan end-to-end belum diverifikasi.
+
+## Alur dan keamanan
+
+Kategori → kawasan → destinasi → loket. Destinasi dapat mewarisi API kategori atau menggunakan adapter khusus. Kuota diminta per bulan, tanpa polling. Redis menyimpan cache sementara. Lisensi aktif diperlukan untuk kuota/API key. Jangan commit .env atau kredensial. SOURCE_ENABLED=false secara default; aktifkan hanya setelah izin dan kontrak upstream diverifikasi. Custom adapter mendukung mapping JSON dasar, bukan seluruh format provider.
+
+## Roadmap
+
+- Pengujian live upstream dengan izin, integrasi MariaDB/Redis dan build frontend.
+- Hardening egress/SSRF, rate limit upstream global, sesi, verifikasi kontak, 2FA.
+- QRIS/webhook, pengelolaan lisensi lengkap, monitoring dan PWA lanjutan.
+- Deployment staging, pengujian end-to-end, kemudian produksi.
+
+## Windows / VS Code (V7)
+
+Install Node.js 22 and Docker Desktop with Compose v2, then open this folder in VS Code. Run `setup.bat` once and `start.bat` afterwards. Database uses localhost:3307, Redis localhost:6380, backend 3118, frontend 5173. Setup generates local random secrets and preserves existing configuration. Create admin in a separate CMD terminal:
+
+```cmd
+cd backend
+set "ADMIN_PASSWORD=YOUR_UNIQUE_PASSWORD_AT_LEAST_12_CHARS"
+npm run admin -- admin@example.com
+set "ADMIN_PASSWORD="
+```
+
+Use your own password, not the placeholder. Login at http://localhost:5173. To stop, close both application terminals with Ctrl+C and run stop.bat. Database volume is retained. Source API remains disabled by default; only enable with permission. Docker initialization applies schema only to a fresh volume. This is a development package, not production-ready. See test results for verified and unverified components.
+
+## V8 minimum booking
+Rakum: min_booking=2; quota 1 returns full, quota remains 1, bookable=false. Admin counters can configure min_booking and low_quota_threshold. Existing databases: apply migrations/008-min-booking.sql once. Limited status is bookable.

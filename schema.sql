@@ -4,12 +4,12 @@ CREATE TABLE users(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(1
 CREATE TABLE categories(id INT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(150) NOT NULL UNIQUE, config JSON, active BOOLEAN DEFAULT TRUE);
 CREATE TABLE areas(id INT AUTO_INCREMENT PRIMARY KEY,category_id INT NOT NULL,name VARCHAR(150) NOT NULL,active BOOLEAN DEFAULT TRUE,FOREIGN KEY(category_id) REFERENCES categories(id));
 CREATE TABLE destinations(id INT AUTO_INCREMENT PRIMARY KEY,area_id INT NOT NULL,name VARCHAR(150) NOT NULL,alias VARCHAR(255),slug VARCHAR(255),api_mode ENUM('inherit','custom') DEFAULT 'inherit',config JSON,active BOOLEAN DEFAULT TRUE,FOREIGN KEY(area_id) REFERENCES areas(id));
-CREATE TABLE counters(id INT AUTO_INCREMENT PRIMARY KEY,destination_id INT NOT NULL,name VARCHAR(150) NOT NULL,uid VARCHAR(255) NOT NULL,duration INT NOT NULL DEFAULT 2,active BOOLEAN DEFAULT TRUE,FOREIGN KEY(destination_id) REFERENCES destinations(id));
+CREATE TABLE counters(id INT AUTO_INCREMENT PRIMARY KEY,destination_id INT NOT NULL,name VARCHAR(150) NOT NULL,uid VARCHAR(255) NOT NULL,duration INT NOT NULL DEFAULT 2,min_booking INT NOT NULL DEFAULT 1,low_quota_threshold INT NOT NULL DEFAULT 20,active BOOLEAN DEFAULT TRUE,FOREIGN KEY(destination_id) REFERENCES destinations(id));
 CREATE TABLE plans(id INT AUTO_INCREMENT PRIMARY KEY,days INT NOT NULL,price INT NOT NULL,active BOOLEAN DEFAULT TRUE);
 CREATE TABLE transactions(id BIGINT AUTO_INCREMENT PRIMARY KEY,user_id BIGINT UNSIGNED NOT NULL,days INT NOT NULL,amount INT NOT NULL,status ENUM('pending','paid','failed') DEFAULT 'pending',provider_ref VARCHAR(150) UNIQUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(user_id) REFERENCES users(id));
 CREATE TABLE audit_logs(id BIGINT AUTO_INCREMENT PRIMARY KEY,actor_id BIGINT UNSIGNED,action VARCHAR(100),target VARCHAR(150),created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
 INSERT INTO categories(name,config) VALUES ('Taman Nasional','{"adapter":"ayo","base":"https://api.ayoketamannasional.kehutanan.go.id","ttl":120}');
 INSERT INTO areas(category_id,name) VALUES (1,'TN Bromo Tengger Semeru');
 INSERT INTO destinations(area_id,name,alias,slug) VALUES (1,'Ranu Kumbolo','rakum semeru','gunung-semeru-tn-bromo-tengger-semeru');
-INSERT INTO counters(destination_id,name,uid,duration) VALUES (1,'Ranupani','019f26da-0a65-7112-b664-bf42126450c0',2);
+INSERT INTO counters(destination_id,name,uid,duration,min_booking) VALUES (1,'Ranupani','019f26da-0a65-7112-b664-bf42126450c0',2,2);
 INSERT INTO plans(days,price) VALUES (30,100000),(90,270000),(180,500000),(365,900000);
