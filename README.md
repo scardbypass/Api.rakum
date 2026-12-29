@@ -74,3 +74,21 @@ Use your own password, not the placeholder. Login at http://localhost:5173. To s
 
 ## V8 minimum booking
 Rakum: min_booking=2; quota 1 returns full, quota remains 1, bookable=false. Admin counters can configure min_booking and low_quota_threshold. Existing databases: apply migrations/008-min-booking.sql once. Limited status is bookable.
+
+## V10 — BayarGO QRIS dan mode gelap
+
+Upgrade existing VPS (back up database first; do not reimport schema.sql):
+```bash
+cd ~/travelslot
+git pull --ff-only origin main
+sudo mariadb travelslot < migrations/010-license-orders.sql
+npm --prefix frontend ci
+npm --prefix frontend run build
+nano backend/.env
+# Add BAYARGO_ENABLED=true and BAYARGO_SECRET_KEY=<your merchant secret>
+# Only enable after approving the merchant's Platform QRIS configuration.
+pm2 restart travelslot-api --update-env
+```
+If using a different DB name, replace `travelslot` in the migration command. Leave the old plans, users, changes to .env, and existing orders untouched. In Admin → Lisensi, disable unwanted packages and edit days/price. The user only sees active plans. Payment amounts including provider fees are displayed separately when returned. Theme preference stays on the device.
+
+No real payment is created during tests. BayarGO requires an approved and active merchant key and Platform QRIS capability. The backend uses payment-detail polling instead of a webhook. Live gateway and MariaDB transactional integration must be verified in staging before commercial launch. Keep secret keys only in the server .env, never share or commit them.

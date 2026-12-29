@@ -13,3 +13,25 @@ INSERT INTO areas(category_id,name) VALUES (1,'TN Bromo Tengger Semeru');
 INSERT INTO destinations(area_id,name,alias,slug) VALUES (1,'Ranu Kumbolo','rakum semeru','gunung-semeru-tn-bromo-tengger-semeru');
 INSERT INTO counters(destination_id,name,uid,duration,min_booking) VALUES (1,'Ranupani','019f26da-0a65-7112-b664-bf42126450c0',2,2);
 INSERT INTO plans(days,price) VALUES (30,100000),(90,270000),(180,500000),(365,900000);
+-- Safe to run again. Keeps existing plans, accounts and transactions intact.
+CREATE TABLE IF NOT EXISTS license_orders (
+  id CHAR(36) CHARACTER SET ascii PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  plan_id INT NOT NULL,
+  days INT NOT NULL,
+  amount INT NOT NULL,
+  status ENUM('pending','paid','failed','expired','cancelled','refunded') NOT NULL DEFAULT 'pending',
+  provider_id VARCHAR(80) UNIQUE,
+  payment_url TEXT,
+  qris_image_url TEXT,
+  qris_payload TEXT,
+  total_amount INT,
+  provider_status VARCHAR(32),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  checked_at DATETIME NULL,
+  paid_at DATETIME NULL,
+  INDEX license_orders_user (user_id,created_at),
+  INDEX license_orders_pending (status,checked_at),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (plan_id) REFERENCES plans(id)
+);

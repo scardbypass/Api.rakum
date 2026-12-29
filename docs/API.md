@@ -36,3 +36,42 @@ V7: API keys are restricted to the three catalog/quota read endpoints and requir
 
 ## V8 minimum booking
 Rakum: min_booking=2; quota 1 returns full, quota remains 1, bookable=false. Admin counters can configure min_booking and low_quota_threshold. Existing databases: apply migrations/008-min-booking.sql once. Limited status is bookable.
+
+## V10 — Lisensi dan BayarGO
+
+All routes below require a login JWT; admin routes additionally require admin role.
+The API key (`ts_`) cannot purchase or manage licenses.
+
+| Method | Path | Request / purpose |
+|---|---|---|
+| GET | /plans | Active plans only, and whether checkout is configured |
+| GET | /license/orders | Current user's latest orders |
+| POST | /license/orders | `{id: UUID, plan_id: integer}`; reuse the same ID to retry |
+| POST | /license/orders/:id/check | Verify order through BayarGO |
+| GET | /admin/plans | All packages including hidden ones |
+| POST | /admin/plans | `{days,price,active}` |
+| PATCH | /admin/plans/:id | `{days,price,active}` |
+| GET | /admin/license/orders | Latest 200 payment records |
+
+Example, active plans:
+```json
+{"enabled":true,"plans":[{"id":1,"days":30,"price":100000}]}
+```
+
+Example checkout (illustrative; **creates a real payment if enabled**, not a test):
+```sh
+curl -X POST https://YOUR_DOMAIN/api/v1/license/orders \
+  -H 'Authorization: Bearer YOUR_LOGIN_JWT' \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"389d8032-4fb8-401f-aab6-a8810dfd9b5a","plan_id":1}'
+```
+Example response (simulated):
+```json
+{"id":"389d8032-4fb8-401f-aab6-a8810dfd9b5a","plan_id":1,"days":30,"amount":100000,"total_amount":101000,"status":"pending","provider_status":"pending","payment_url":"https://example.com/payment","qris_image_url":null,"qris_payload":null,"paid_at":null}
+```
+
+Admin can edit the existing plan or set `active:false` to hide it. Existing orders keep their price and duration. New checkout uses BayarGO Platform Payments `POST /payments`, QRIS, IDR, Bearer secret and a stable Idempotency-Key. The backend verifies `GET /payments/{payment_id}`, matches order reference, provider ID, currency, method and amount, then updates the order and user in one MariaDB transaction under row lock. Only paid/settled can activate; repeat checks cannot extend the same order again. Existing expiry is extended from the later of its current value and UTC now.
+
+A background worker checks pending orders with a provider ID every 30 seconds (up to 20 per pass); the UI can also check. Webhook is not implemented: the payment detail endpoint is the source of truth. If creation failed before the provider ID was saved, resume from the same order (same idempotency key) in the payment history. Refund handling requires manual administrative review; this release does not issue refunds or revoke license days.
+
+Official contract: https://docs.bayargo.id/openapi/core-api.yaml

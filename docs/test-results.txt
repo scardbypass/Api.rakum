@@ -85,3 +85,10 @@ Frontend verification:
 - `cd frontend && npm install --ignore-scripts --no-audit --no-fund`
 - `npm run build`
 - Result: Vite production build succeeded (24 modules transformed).
+
+V10 local verification:
+- 18/18 Node unit tests passed, including 6 BayarGO mock/validation cases.
+- Frontend Vite production build passed.
+- Node syntax check server.js, licenses.js and bayargo.js passed.
+- No real funds, gateway credentials, or live checkout used.
+- Database transaction / migration and browser end-to-end not run (runtime unavailable).
