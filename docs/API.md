@@ -24,7 +24,7 @@ Illustrative response (not live):
 ```json
 {"month":"2027-01","dates":[{"start":"2027-01-07","end":"2027-01-08","status":"available","quota":172}],"checked_at":"2026-12-29T00:00:00Z"}
 ```
-Actual monthly response contains all days. Status: available, full, closed, past, error. Null quota means unknown/not applicable. 200 success; 400 invalid input; 401 authentication; 403 forbidden/license; 404 missing; 409 child records; 429 limit; 502 upstream; 503 disabled; 500 unexpected. Error body Fastify JSON with message/statusCode.
+Actual monthly response contains all days. Status: available, limited, full, closed, past, unknown, error. Null quota means unknown/not applicable. 200 success; 400 invalid input; 401 authentication; 403 forbidden/license; 404 missing; 409 child records; 429 limit; 502 upstream; 503 disabled; 500 unexpected. Error body Fastify JSON with message/statusCode.
 
 ## Catalog fields
 categories: name,config,active. areas: name,category_id,active. destinations: name,area_id,alias,slug,api_mode (inherit/custom),config,active. counters: name,destination_id,uid,duration,active. Config is JSON object, not a string.
@@ -132,6 +132,7 @@ This is simulated, shortened sample data. Actual results include every start dat
 | full | Zero or below minimum (Rakum: 1 slot is full) |
 | closed | Administrative closure or outside booking window |
 | past | Start date has passed |
+| unknown | No data for the date; not proof of closure or full quota |
 | error | Source error, not evidence of full quota |
 | quota | Original remaining slots, or null if unknown/not applicable |
 | checked_at | ISO timestamp of source check; use cache, avoid repeated calls |
@@ -226,3 +227,34 @@ Example PATCH (switch to manual):
 {"mode":"manual","manual_phone":"6281234567890"}
 ```
 For BayarGo include `secret_key` only when setting/replacing the secret. Key is encrypted with AES-256-GCM; seed is `PAYMENT_SETTINGS_KEY` or existing `JWT_SECRET`. Keep this seed stable and securely backed up; changing it prevents decrypting stored keys. The environment-based gateway remains the fallback until admin saves a mode. The saved mode overrides `BAYARGO_ENABLED`. Existing pending payments with provider IDs continue verification using the saved/legacy credential even when new checkout is off or manual. Key changes must use the same merchant to keep prior payments verifiable. Manual mode links to WhatsApp; no payment order is created and admin must confirm then extend the user's expiry manually.
+
+## Tiket Pendakian (V14)
+
+Provider preset: `{"adapter":"tiket","base":"https://api.tiketpendakian.com","ttl":300}`.
+Obtain permission for use before enabling the third-party source. The endpoint was observed in its public web client; it is not a documented partner contract.
+
+- In Admin → Katalog → Kawasan choose **Tiket Pendakian**.
+- Destination slug = mountain UUID; counter UID = mountain gate UUID.
+- Use duration 1 for daily departure availability; minimum booking is configurable per gate.
+- Source host must be explicitly allowed in `backend/.env` (`SOURCE_HOSTS`, preserve existing hosts).
+- Optional existing-database starter: `migrations/014-tiket-pendakian.sql`. This adds only the provider category and verified Buthak/Toyomerto route; no existing data is overwritten. Additional destinations/gates are managed through the admin catalog.
+- Source calls: GET `/api/tiket/mountain?indonesia_province_id=` (mountain catalog), GET `/api/gate/{mountain_id}` (gate catalog), POST `/api/cart/ticket/show-quota` (read-only daily quota). The adapter uses only the last endpoint; list and gate lookup are manual. Body: `{"mountain_id":"{slug}","mountain_gate_id":"{uid}"}`.
+- One quota request per selected route/month (shared Redis cache, default 300 seconds). Missing dates are `unknown`, not closed/full. A malformed feed fails with 502. No bookings are created.
+- Frontend uses the existing calendar and does not display provider ticket prices. A single active gate is selected automatically.
+
+Example normalized Vista response (excerpt; full response includes every day in the selected month):
+
+```json
+{
+  "month":"2027-01",
+  "quota_basis":"departure_date",
+  "dates":[
+    {"start":"2027-01-01","end":"2027-01-01","status":"available","quota":805,"min_booking":1,"bookable":true},
+    {"start":"2027-01-16","end":"2027-01-16","status":"unknown","quota":null,"min_booking":1,"bookable":false}
+  ],
+  "checked_at":"2026-12-30T04:30:00.000Z"
+}
+```
+
+Values are illustrative based on the observed feed, not a live availability guarantee.
+`quota_basis=departure_date` means only departure-day availability is reported, regardless of the configured counter duration. It must not be treated as proof of availability for an entire multi-day itinerary. `bookable` denotes the local quota/minimum check, not booking confirmation. Missing days may become available in subsequent feed refreshes.
