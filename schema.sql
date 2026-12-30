@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS license_orders (
   total_amount INT,
   provider_status VARCHAR(32),
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME(3) NULL,
   checked_at DATETIME NULL,
   paid_at DATETIME NULL,
   INDEX license_orders_user (user_id,created_at),

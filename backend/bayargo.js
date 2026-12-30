@@ -15,6 +15,18 @@ export function verifiedPayment(order,p) {
   if (!Number.isSafeInteger(p.total_amount)||p.total_amount<order.amount) throw fail(502,'Total pembayaran tidak valid');
   return p;
 }
+// BayarGo documents payment.expires_at as the actual payment deadline.
+// Keep null for missing or malformed timestamps; never guess the provider's lifetime.
+export function paymentExpiry(value) {
+  if(typeof value!=='string')return null;
+  const m=/^(20\d{2})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if(!m)return null;
+  const [,y,month,d,h,min,sec]=m;
+  const calendar=new Date(Date.UTC(+y,+month-1,+d,+h,+min,+sec));
+  if(calendar.toISOString().slice(0,19)!==y+'-'+month+'-'+d+'T'+h+':'+min+':'+sec)return null;
+  const dt=new Date(value);
+  return Number.isFinite(+dt)?dt.toISOString().slice(0,23).replace('T',' '):null;
+}
 export function nextStatus(status) {
   if (status==='paid'||status==='settled') return 'paid';
   if (['failed','expired','cancelled','refunded'].includes(status)) return status;
