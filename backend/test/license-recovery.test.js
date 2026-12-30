@@ -11,8 +11,8 @@ function fakePool({failExtend=false}={}){
    beginTransaction:async()=>{snapshot={current:{...current},days}},
    execute:async(sql,args)=>{
      if(sql.startsWith('SELECT'))return [[{...current}]];
-     if(sql.startsWith('UPDATE license_orders SET status=')){current.status=args[0];current.provider_id=args[1];current.provider_status=args[2];return [{affectedRows:1}]}
-     if(sql.startsWith('UPDATE license_orders SET provider_status=')){current.provider_status=args[0];return [{affectedRows:1}]}
+     if(sql.startsWith('UPDATE license_orders SET status=')){current.status=args[0];current.provider_id=args[1];current.provider_status=args[2];current.expires_at=args[7]??current.expires_at;return [{affectedRows:1}]}
+     if(sql.startsWith('UPDATE license_orders SET provider_status=')){current.provider_status=args[0];current.expires_at=args[1]??current.expires_at;return [{affectedRows:1}]}
      if(sql.startsWith('UPDATE users')){if(failExtend)throw Error('DB write failed');days+=args[0];return [{affectedRows:1}]}
      assert.fail(sql);
    },
@@ -50,4 +50,14 @@ test('broken encrypted key permits admin recovery without falling back to anothe
 });
 test('gateway auth denial is safe error, not Vista session logout',async()=>{
  await assert.rejects(gatewayRequest('/payments',{secret:'sk_mock',fetcher:async()=>({ok:false,status:401})}),e=>e.statusCode===502&&e.message.includes('Secret Key'));
+});
+
+test('persist provider deadline on create/detail and preserve it when omitted',async()=>{
+ const f=fakePool();
+ await applyPayment(order,{...payment,status:'pending',expires_at:'2026-12-04T10:30:00Z'},{detail:false,pool:f.pool});
+ assert.equal(f.state().current.expires_at,'2026-12-04 10:30:00.000');
+ await applyPayment(order,{...payment,status:'pending'},{pool:f.pool});
+ assert.equal(f.state().current.expires_at,'2026-12-04 10:30:00.000');
+ await applyPayment(order,{...payment,status:'expired'},{pool:f.pool});
+ assert.equal(f.state().current.status,'expired');assert.equal(f.state().days,0);
 });
