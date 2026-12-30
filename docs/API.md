@@ -294,3 +294,21 @@ Admin JWT only:
 - POST `/api/v1/admin/tiket-sync/run`: starts background sync; HTTP 202 `{"started":true}`. HTTP 409 if busy, source disabled or cooldown. Poll GET at reasonable interval to observe completion.
 
 Destination `source_status`: available (source currently lists booking availability), unavailable (source does not report availability), inactive (source marks record inactive), unknown (missing/unverified). None of these alone establish a calendar date is closed. Inactive provider destinations show a label and skip live quota lookup, with unknown dates. A local admin can hide any destination using its existing active flag. Source status only shown on public list for inherited Tiket Pendakian sources.
+
+## V17: Bimawari (Gunung Sumbing via Dukuh Seman)
+
+Official public website: https://visit.bimawari.com/ . Public client endpoints observed and read-only GET tested on 30 Dec 2026:
+- GET https://visit.bimawari.com/api/public.php?action=kuota
+- GET https://visit.bimawari.com/api/public.php?action=status
+
+Both returned HTTP 200 without authentication. Example excerpt from the source (not live):
+```json
+{"status":"success","data":[{"tanggal":"2026-12-30","kuota_total":100,"sisa":70,"status":"BUKA"},{"tanggal":"2027-01-01","kuota_total":100,"sisa":88,"status":"BUKA"}]}
+```
+Status response field: `data.STATUS_JALUR` (observed BUKA). Only quota/date and trail status are consumed; no prices or booking information exposed by Vista.
+
+The adapter uses two GET requests per uncached calendar month, shared Redis TTL default 300 seconds. The provider calendar permits up to 30 days ahead. Missing dates and dates outside that window are unknown, not full or open. Global trail closure today does not establish future date closures; explicit dated closures are respected. Malformed responses return 502. `quota_basis=departure_date` means no multi-day availability guarantee. No new automatic catalog sync; this is a single route.
+
+After obtaining provider permission for automated/commercial use, add `visit.bimawari.com` to SOURCE_HOSTS without removing existing domains; keep SOURCE_ENABLED=true. Apply optional `migrations/018-bimawari.sql` (idempotent starter, no changes to existing data). Admin preset: `{"adapter":"bimawari","ttl":300}`. Local slug: sumbing-dukuh-seman; local UID: bimawari-dukuh-seman. Default minimum booking 1, configurable; not an upstream ID or booking guarantee. Use existing GET /api/v1/quota?counter=<local-counter-id>&month=2027-01.
+
+This is a public website endpoint, not a documented partner API. No authorization for commercial redistribution has been verified. Merbabu, Gede Pangrango, Rinjani, Ciremai, SiPenerang and Campursari/Campurejo Prau are research candidates only; a usable public quota feed was not independently verified. Do not bypass login, CAPTCHA or access restrictions.
