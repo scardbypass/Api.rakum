@@ -282,3 +282,15 @@ Position is one-based in the full admin catalog, including inactive destinations
 ```
 
 The public destination list and admin list use `sort_order,id`; inactive destinations are filtered from the public list. New destinations append at the end until explicitly moved. Use Admin → Katalog → Destinasi → Atur urutan, choose a position or use the top/up/down buttons. The order is shared across users.
+
+## V16: sinkronisasi katalog Tiket Pendakian
+Install migration `017-tiket-sync.sql` after 015 and optional 016 (fresh installs have the columns/table in schema). Existing source-inactive seed destinations are made visible once and receive a separate source status; later admin activation/deactivation and ordering are preserved by sync. Other providers are not synchronized.
+
+Requires permission from the provider and `SOURCE_ENABLED=true` plus `api.tiketpendakian.com` in `SOURCE_HOSTS`. Auto-sync is off initially, interval defaults to 6 hours; choose 1, 3, 6, 12 or 24 hours. The backend checks the schedule once per minute. One job at a time uses a MariaDB named lock; manual requests are throttled to 5 minutes. The complete bounded source catalog is validated before one transaction, no booking or user data is requested. Existing names, aliases, admin active flag, minimum booking, route IDs and sort order stay unchanged; source-managed `quota_enabled` and source status refresh, and new destinations/routes append. Missing records stay in the catalog with unknown availability; missing routes stop quota calls. A failed source fetch does not overwrite the local catalog.
+
+Admin JWT only:
+- GET `/api/v1/admin/tiket-sync`: settings, execution status, last result, timestamps.
+- PATCH `/api/v1/admin/tiket-sync`: `{"enabled":true,"interval_hours":6}`.
+- POST `/api/v1/admin/tiket-sync/run`: starts background sync; HTTP 202 `{"started":true}`. HTTP 409 if busy, source disabled or cooldown. Poll GET at reasonable interval to observe completion.
+
+Destination `source_status`: available (source currently lists booking availability), unavailable (source does not report availability), inactive (source marks record inactive), unknown (missing/unverified). None of these alone establish a calendar date is closed. Inactive provider destinations show a label and skip live quota lookup, with unknown dates. A local admin can hide any destination using its existing active flag. Source status only shown on public list for inherited Tiket Pendakian sources.
