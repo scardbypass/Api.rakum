@@ -2,7 +2,8 @@ import {sourceDispatcher,isDomain} from './source-network.js';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 export const ayo={base:'https://api.ayoketamannasional.kehutanan.go.id',calendar:'/transaksi/booking/loket?slug={slug}',quota:'/transaksi/loket/list',method:'POST',payload:{loket:'{uid}',tglStart:'{start}',tglEnd:'{end}'},quotaPath:'data.0.sisa_kuota',successPath:'success',ttl:120};
 export const tiket={adapter:'tiket',base:'https://api.tiketpendakian.com',quota:'/api/cart/ticket/show-quota',method:'POST',payload:{mountain_id:'{slug}',mountain_gate_id:'{uid}'},ttl:300};
-export function configOf(raw){const c=typeof raw==='string'?JSON.parse(raw):raw;if(!c||!['ayo','tiket','custom','html'].includes(c.adapter))throw Error('Adapter tidak didukung');return c.adapter==='ayo'?{...ayo,...c}:c.adapter==='tiket'?{...tiket,ttl:c.ttl??300}:c}
+export const bimawari={adapter:'bimawari',base:'https://visit.bimawari.com',quota:'/api/public.php?action=kuota',status:'/api/public.php?action=status',method:'GET',ttl:300};
+export function configOf(raw){const c=typeof raw==='string'?JSON.parse(raw):raw;if(!c||!['ayo','tiket','bimawari','custom','html'].includes(c.adapter))throw Error('Adapter tidak didukung');return c.adapter==='ayo'?{...ayo,...c}:c.adapter==='tiket'?{...tiket,ttl:c.ttl??300}:c.adapter==='bimawari'?{...bimawari,ttl:c.ttl??300}:c}
 export function at(o,path){return String(path||'').split('.').reduce((v,k)=>v!=null&&Object.hasOwn(v,k)?v[k]:undefined,o)}
 function template(v,p,encode=false){if(typeof v==='string')return v.replace(/\{(slug|uid|start|end)\}/g,(_,k)=>encode?encodeURIComponent(p[k]??''):String(p[k]??''));if(Array.isArray(v))return v.map(x=>template(x,p));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,template(x,p)]));return v}
 let queue=Promise.resolve();
@@ -35,7 +36,7 @@ export function validateSourceConfig(raw){
   if(!['GET','POST'].includes(c.method||'POST')||(c.adapter==='html'&&c.method!=='GET'))throw Error('Metode sumber tidak didukung');
   if(c.ttl!==undefined&&(!Number.isInteger(c.ttl)||c.ttl<30||c.ttl>300))throw Error('Cache harus 30–300 detik');
   if(c.adapter==='html'&&(typeof c.selector!=='string'||!c.selector.trim()||c.selector.length>200))throw Error('CSS selector wajib diisi');
-  if(!['html','tiket'].includes(c.adapter)&&(typeof c.quotaPath!=='string'||!c.quotaPath.trim()))throw Error('Path kuota JSON wajib diisi');
+  if(!['html','tiket','bimawari'].includes(c.adapter)&&(typeof c.quotaPath!=='string'||!c.quotaPath.trim()))throw Error('Path kuota JSON wajib diisi');
   return c;
 }
 // Tiket Pendakian exposes one date-indexed response, not a range booking check.
@@ -53,10 +54,45 @@ export async function tiketDates(c,p,send=request){
   return dates;
 }
 function dailyQuota(dates,start){const quota=dates.get(start);return quota===undefined?{status:'unknown',quota:null}:{status:quota===0?'full':'available',quota}}
+// The public feed covers a single trail. Missing dates are not confirmed slots.
+const jakartaToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date());
+const isDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+export async function bimawariDates(c,send=request){
+  const state=await send(c,c.status,{},'GET');
+  const status=state?.data?.STATUS_JALUR;
+  if(state?.status!=='success'||!['BUKA','TUTUP'].includes(status))throw Error('Status jalur Bimawari tidak valid');
+  const r=await send(c,c.quota,{},'GET');
+  if(r?.status!=='success'||!Array.isArray(r.data))throw Error('Kalender Bimawari tidak valid');
+  const dates=new Map();
+  for(const row of r.data){
+    const d=row?.tanggal,q=row?.sisa,total=row?.kuota_total;
+    if(!isDate(d)||!Number.isSafeInteger(q)||!Number.isSafeInteger(total)||q<0||total<q||!['BUKA','TUTUP'].includes(row.status)||dates.has(d))throw Error('Tanggal/kuota Bimawari tidak valid');
+    dates.set(d,row.status==='TUTUP'?{status:'closed',quota:null}:{status:q===0?'full':'available',quota:q});
+  }
+  return {status,dates};
+}
+function bimawariDay(feed,start,today){
+  if(start<today)return {status:'past',quota:null};
+  const max=new Date(Date.parse(today+'T00:00:00Z')+30*86400000).toISOString().slice(0,10);
+  if(start>max)return {status:'unknown',quota:null};
+  const day=feed.dates.get(start);
+  if(day?.status==='closed'||(feed.status==='TUTUP'&&start===today))return {status:'closed',quota:null};
+  if(feed.status==='TUTUP')return {status:'unknown',quota:null};
+  return day??{status:'unknown',quota:null};
+}
 export async function probe(c,p,send=request){
+  if(c.adapter==='bimawari')return bimawariDay(await bimawariDates(c,send),p.start,jakartaToday());
   if(c.adapter==='tiket')return dailyQuota(await tiketDates(c,p,send),p.start);
 const r=await send(c,c.quota,p,c.adapter==='html'?'GET':c.method||'POST',c.payload);if(c.adapter!=='html'&&c.successPath&&at(r,c.successPath)!==true)throw Error('Sumber gagal');const q=c.adapter==='html'?await htmlQuota(c,r):at(r,c.quotaPath);if(!Number.isSafeInteger(q)||q<0)throw Error('Mapping kuota tidak valid');return {status:q===0?'full':'available',quota:q}}
-export async function monthQuota(c,l,month,send=request,today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date())){if(c.adapter==='tiket'){
+export async function monthQuota(c,l,month,send=request,today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date())){if(c.adapter==='bimawari'){
+  const feed=await bimawariDates(c,send),[y,m]=month.split('-').map(Number),dates=[];
+  for(let n=1;n<=new Date(Date.UTC(y,m,0)).getUTCDate();n++){
+    const start=new Date(Date.UTC(y,m-1,n)).toISOString().slice(0,10);
+    const {status,quota}=bimawariDay(feed,start,today);
+    dates.push({start,end:start,...bookingStatus(status,quota,l)});
+  }
+  return {month,dates,quota_basis:'departure_date',source_note:feed.status==='TUTUP'?'Jalur sedang ditutup; tanggal mendatang belum tentu ditutup.':'Hanya tanggal dengan kuota terkonfirmasi; kalender sumber maksimal 30 hari ke depan.',checked_at:new Date().toISOString()};
+}if(c.adapter==='tiket'){
   const feed=await tiketDates(c,{slug:l.slug,uid:l.uid},send),[y,m]=month.split('-').map(Number),dates=[];
   for(let n=1;n<=new Date(Date.UTC(y,m,0)).getUTCDate();n++){
     const start=new Date(Date.UTC(y,m-1,n)).toISOString().slice(0,10);
