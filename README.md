@@ -142,3 +142,25 @@ Use the Admin → Pengaturan tab: Trial 7 hari plus a single payment mode (Bayar
 Source configuration has form fields with optional advanced JSON. The HTML adapter reads one static numeric value from an authorized site; it is not a universal browser scraper. New hosts still need VPS-side SOURCE_HOSTS approval and a backend restart. Existing sources and data remain intact. Source validation uses an HTTPS origin (no base path; put path in endpoint).
 
 Tests use mocked gateway and local HTML fixtures, not live sources or payments.
+
+## Import katalog Ayo ke Taman Nasional (47 UUID)
+
+Data yang diberikan pemilik proyek: 47 loket, 31 nama destinasi unik. 22 loket dilaporkan memiliki angka kuota; 25 lain dimasukkan dengan pengecekan kuota nonaktif sampai diuji. Bukan hasil verifikasi live baru. Migrasi mempertahankan UUID serta pengaturan katalog yang sudah ada (termasuk Rakum, minimum 2 slot).
+
+Di VPS yang sudah menggunakan skema terbaru:
+
+```bash
+cd ~/travelslot
+git pull --ff-only origin main
+(umask 077; mariadb-dump --single-transaction travelslot > ~/travelslot-before-ayo-import.sql)
+mariadb travelslot < migrations/020-ayo-uuid-catalog.sql
+npm --prefix frontend run build
+find frontend/dist -type d -exec chmod 755 {} +
+find frontend/dist -type f -exec chmod 644 {} +
+pm2 restart travelslot-api --update-env
+pm2 save
+```
+
+Jalankan migrasi setelah skema/migrasi sebelumnya. Audit SQL menampilkan 47 UUID bila semuanya terpasang. Ulang migrasi secara berurutan aman karena UUID lama tidak ditimpa; jika kategori Taman Nasional telah memakai adapter lain, impor tidak menimpanya. Admin dapat menguji setiap UUID di Uji koneksi sumber, lalu mengaktifkan pengecekan pada loket. Sumber harus diizinkan melalui SOURCE_ENABLED/SOURCE_HOSTS.
+
+Loket baru menggunakan mode UID saja karena slug resmi tidak diberikan (kecuali Rakum); durasi awal Kerinci dan Rakum 2 hari, lainnya 1 hari sebagai pengaturan cek sementara, bukan durasi pendakian resmi. Ubah durasi dan minimum booking setelah diverifikasi. Tidak ada inferensi hari tutup tanpa kalender resmi. Cache hasil yang sukses 300 detik. Sembalun bukan konfirmasi pembukaan Rinjani.
