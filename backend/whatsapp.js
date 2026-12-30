@@ -151,6 +151,8 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
    if(result.kind==='quota'){
     let data;try{data=await getQuota(result.route.id,result.month)}catch{return send(socket,reply,'Kalender belum dapat dimuat. Coba lagi beberapa saat.')}
     let payload;try{payload=await calendarImageMessage(result.route,result.month,data,account.name)}catch{app.log?.warn({stage:'calendar_png'},'Vista WhatsApp: calendar render failed; using text');payload=formatCalendar(result.route,result.month,data)}
+    // WhatsApp captions have practical length limits; never drop quota rows.
+    if(typeof payload==='object'&&payload.caption.length>1000){const list=payload.caption;await send(socket,reply,{...payload,caption:'Kalender kuota'});return send(socket,reply,list)}
     return send(socket,reply,payload);
    }
    return send(socket,reply,'Destinasi tidak ditemukan. Ketik menu untuk melihat daftar.');
