@@ -8,7 +8,7 @@ export function validatePlan(body) {
   return {days,price,active};
 }
 export function verifiedPayment(order,p) {
-  if (!p || !/^[0-9a-f-]{36}$/i.test(p.id||'') || p.merchant_reference_id!==order.id ||
+  if (!p || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(p.id||'') || p.merchant_reference_id!==order.id ||
       (order.provider_id && order.provider_id!==p.id) || p.amount!==order.amount ||
       p.currency!=='IDR' || p.payment_method_code!=='qris') throw fail(502,'Identitas atau nominal pembayaran tidak cocok');
   if (!['created','pending','paid','expired','settled','failed','cancelled','refund_processing','refund_failed','refunded'].includes(p.status)) throw fail(502,'Status pembayaran tidak dikenal');
@@ -29,9 +29,12 @@ export async function gatewayRequest(path,{method='GET',body,key,secret,fetcher=
   let response;
   try {
     response=await fetcher(BASE+path,{method,headers:{Authorization:'Bearer '+credential,...(body?{'Content-Type':'application/json','Idempotency-Key':key}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});
-    if (!response.ok) throw Error('Gateway '+response.status);
+    if (!response.ok) {
+      const messages={401:'Secret Key BayarGo ditolak. Hubungi admin.',403:'Merchant BayarGo tidak memiliki izin pembayaran.',429:'BayarGo membatasi request. Coba cek kembali nanti.'};
+      throw fail(502,messages[response.status]||'BayarGo HTTP '+response.status+'. Coba cek pesanan yang sama.');
+    }
     const result=await response.json();
     if (!result?.payment) throw Error('Invalid response');
     return result.payment;
-  } catch {throw fail(502,'BayarGo belum merespons dengan benar. Coba periksa lagi dengan pesanan yang sama.')}
+  } catch(e) {if(e.statusCode===502)throw e;throw fail(502,'BayarGo belum merespons dengan benar. Coba periksa lagi dengan pesanan yang sama.')}
 }
