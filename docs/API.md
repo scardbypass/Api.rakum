@@ -312,3 +312,24 @@ The adapter uses two GET requests per uncached calendar month, shared Redis TTL 
 After obtaining provider permission for automated/commercial use, add `visit.bimawari.com` to SOURCE_HOSTS without removing existing domains; keep SOURCE_ENABLED=true. Apply optional `migrations/018-bimawari.sql` (idempotent starter, no changes to existing data). Admin preset: `{"adapter":"bimawari","ttl":300}`. Local slug: sumbing-dukuh-seman; local UID: bimawari-dukuh-seman. Default minimum booking 1, configurable; not an upstream ID or booking guarantee. Use existing GET /api/v1/quota?counter=<local-counter-id>&month=2027-01.
 
 This is a public website endpoint, not a documented partner API. No authorization for commercial redistribution has been verified. Merbabu, Gede Pangrango, Rinjani, Ciremai, SiPenerang and Campursari/Campurejo Prau are research candidates only; a usable public quota feed was not independently verified. Do not bypass login, CAPTCHA or access restrictions.
+
+## V18: official information-only sources (including Rinjani)
+
+The optional migration `019-official-notice-catalog.sql` adds nine provider categories, 11 destinations and their route or information entries. It does not overwrite other providers (including Tiket Pendakian), change user accounts, or require new schema columns. All IDs prefixed with `notice-` are local identifiers. Apply after the preceding migrations.
+
+Source type `notice` is intentionally **not a live API**. It never connects to upstream, does not need SOURCE_ENABLED or SOURCE_HOSTS, and returns no quota counts. Admin can edit the official source URL, verification date, note and optional inclusive booking-closure dates in the source configuration form. Unverified days remain unknown, past days are past, and only a documented booking closure becomes closed. No automatic reopening or synchronization is inferred.
+
+Official Rinjani announcement: https://www.rinjaninationalpark.id/detail/pengumuman-penutupan-jalur-pendakian-gunung-rinjani-2026 (28 December 2026). New booking ended 29 December at 23:59 WITA; six trails close 1 January–31 March 2027. Existing ticket holders may check in through 31 December and check out through 3 January as announced. Calendar labels refer to new booking, not whether existing ticket holders are on the mountain. Dates starting 1 April 2027 are unknown, not available. The eRinjani guide demonstrates Check Quota by entrance, exit and date range, but public unauthenticated quota API has not been verified.
+
+Example category config:
+```json
+{"adapter":"notice","source_url":"https://www.rinjaninationalpark.id/detail/pengumuman-penutupan-jalur-pendakian-gunung-rinjani-2026","note":"Booking baru ditutup; lihat pengumuman resmi.","verified_on":"2026-12-30","closed_from":"2026-12-30","closed_until":"2027-03-31"}
+```
+
+Example response fragment, GET /api/v1/quota?counter=LOCAL_ID&month=2027-01:
+```json
+{"month":"2027-01","dates":[{"start":"2027-01-01","end":"2027-01-01","status":"closed","quota":null,"min_booking":1,"bookable":false}],"quota_basis":"departure_date","source_mode":"notice","source_verified_on":"2026-12-30","checked_at":null}
+```
+Full response also includes source_note and source_url. checked_at is null because no live source was queried. The normal auth and licensing rules apply.
+
+Additional research destinations: Merbabu, Gede Pangrango, Prau Campurejo, Salak, Mutis, Andong (Gearberg), Penanggungan.id, Kerinci, Masurai and Danau Gunung Tujuh. These are informational only. Ayo Ke Taman Nasional loket lookups for TNKS candidates returned HTTP 503 during the check; no IDs, availability or slot counts are fabricated. Gearberg and other source sites have not provided a verified public quota API. Switch an individual destination to a validated API adapter only after verifying the source and obtaining permission. Existing active catalog entries are retained.
