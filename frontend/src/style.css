@@ -107,3 +107,5 @@
 
 .destination-order-actions{display:flex;align-items:center;gap:5px;flex-shrink:0}.destination-order-actions select{width:56px;min-width:0;padding:7px 4px;font-size:13px}.destination-order-actions button{display:grid;place-items:center;padding:8px;min-width:32px;min-height:34px}.destination-order-actions button:disabled{opacity:.35}.catalog-panel .section-title .row button{display:flex;align-items:center;gap:5px}
 @media(max-width:390px){.destination-order-actions{gap:3px}.destination-order-actions select{width:48px}.destination-order-actions button{padding:6px;min-width:27px}}
+
+.tiket-sync-card{margin:12px 0 20px}.tiket-sync-card h2{margin:0;font-size:17px}.tiket-sync-card .info-row span{display:flex;align-items:center;gap:5px}.tiket-sync-card .primary{display:flex;align-items:center;justify-content:center;gap:8px;width:100%}.source-state{color:#9b681e;font-weight:650}[data-theme=dark] .source-state{color:#ffd58a}.sync-spinning{animation:sync-spin 1.5s linear infinite}@keyframes sync-spin{to{transform:rotate(360deg)}}
