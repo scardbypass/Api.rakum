@@ -40,7 +40,7 @@ export async function gatewayRequest(path,{method='GET',body,key,secret,fetcher=
   if (!credential) throw fail(503,'Pembayaran BayarGo belum diaktifkan');
   let response;
   try {
-    response=await fetcher(BASE+path,{method,headers:{Authorization:'Bearer '+credential,...(body?{'Content-Type':'application/json','Idempotency-Key':key}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});
+    response=await fetcher(BASE+path,{method,headers:{Authorization:'Bearer '+credential,...(body?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});
     if (!response.ok) {
       const messages={401:'Secret Key BayarGo ditolak. Hubungi admin.',403:'Merchant BayarGo tidak memiliki izin pembayaran.',429:'BayarGo membatasi request. Coba cek kembali nanti.'};
       throw fail(502,messages[response.status]||'BayarGo HTTP '+response.status+'. Coba cek pesanan yang sama.');
@@ -49,4 +49,26 @@ export async function gatewayRequest(path,{method='GET',body,key,secret,fetcher=
     if (!result?.payment) throw Error('Invalid response');
     return result.payment;
   } catch(e) {if(e.statusCode===502)throw e;throw fail(502,'BayarGo belum merespons dengan benar. Coba periksa lagi dengan pesanan yang sama.')}
+}
+
+// Only pending GoPay QRIS is cancellable; never cancel a processing refund.
+export async function cancelPendingPayment(order,{secret,request=gatewayRequest,apply,automatic=false,now=Date.now()}){
+  if(!order.provider_id)throw fail(409,'ID pembayaran belum tersedia');
+  const path='/payments/'+encodeURIComponent(order.provider_id);
+  const check=async()=>{const p=verifiedPayment(order,await request(path,{secret}));await apply(order,p);return p};
+  const current=await check();
+  if(current.status!=='pending')return current;
+  const deadline=paymentExpiry(current.expires_at);
+  const expiry=deadline?Date.parse(deadline.replace(' ','T')+'Z'):Date.parse(order.expires_at);
+  if(automatic&&(!Number.isFinite(expiry)||expiry>now))return current;
+  if(current.provider!=='gopay'){
+    if(automatic)return current;
+    throw fail(409,'Metode pembayaran ini tidak mendukung pembatalan melalui BayarGo');
+  }
+  let cancellationError;
+  try{await request(path+'/cancel',{method:'POST',secret,key:'cancel-'+order.id})}catch(e){cancellationError=e}
+  // Detail is authoritative, including a payment racing with cancellation.
+  const final=await check();
+  if(final.status==='pending'&&!automatic)throw cancellationError||fail(409,'Pembatalan belum dikonfirmasi BayarGo');
+  return final;
 }
