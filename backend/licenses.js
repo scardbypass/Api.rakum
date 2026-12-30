@@ -1,9 +1,9 @@
 import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,validatePaymentSettings,encryptSecret} from './payment-config.js';
 import {db,rows} from './db.js';
-import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps} from './bayargo.js';
+import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry} from './bayargo.js';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,paid_at';
+const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,UTC_TIMESTAMP(3) AS server_time';
 const running = new Map();
 async function paymentConfig(){const [row]=await rows('SELECT * FROM payment_settings WHERE id=1');return resolvePaymentSettings(row)}
 async function orderById(id,userId) {
@@ -22,12 +22,12 @@ export async function applyPayment(order,payment,{detail=true,pool=db}={}) {
     verifiedPayment(locked,p);
     if(locked.status==='paid'){
       // Refunds require administrative review; never extend again.
-      await c.execute('UPDATE license_orders SET provider_status=?,checked_at=UTC_TIMESTAMP() WHERE id=?',[p.status,order.id]);
+      await c.execute('UPDATE license_orders SET provider_status=?,expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP() WHERE id=?',[p.status,paymentExpiry(p.expires_at),order.id]);
     } else {
       const incoming=nextStatus(p.status);
       // Checkout can reserve its provider ID, but only verified detail can activate.
       const status=paymentTransition(locked.status,incoming,detail);
-      await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at) WHERE id=?',[status,p.id,p.status,p.total_amount,safeHttps(p.payment_url),safeHttps(p.qris_image_url),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,status,order.id]);
+      await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at) WHERE id=?',[status,p.id,p.status,p.total_amount,safeHttps(p.payment_url),safeHttps(p.qris_image_url),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,paymentExpiry(p.expires_at),status,order.id]);
       if(status==='paid') await c.execute('UPDATE users SET expires_at=DATE_ADD(GREATEST(COALESCE(expires_at,UTC_TIMESTAMP()),UTC_TIMESTAMP()),INTERVAL ? DAY) WHERE id=?',[locked.days,locked.user_id]);
     }
     await c.commit();
@@ -100,7 +100,7 @@ export function registerLicenses(app,{auth,admin}) {
   app.get('/api/v1/admin/plans',{preHandler:admin},async()=>rows('SELECT * FROM plans ORDER BY days,id'));
   app.post('/api/v1/admin/plans',{preHandler:admin},async req=>{const p=validatePlan(req.body);const r=await rows('INSERT INTO plans(days,price,active) VALUES(?,?,?)',[p.days,p.price,p.active]);return {id:r.insertId}});
   app.patch('/api/v1/admin/plans/:id',{preHandler:admin},async req=>{const p=validatePlan(req.body);const r=await rows('UPDATE plans SET days=?,price=?,active=? WHERE id=?',[p.days,p.price,p.active,req.params.id]);if(!r.affectedRows)throw fail(404,'Paket tidak ditemukan');return {ok:true}});
-  app.get('/api/v1/admin/license/orders',{preHandler:admin},async()=>rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.created_at,o.paid_at,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 200'));
+  app.get('/api/v1/admin/license/orders',{preHandler:admin},async()=>rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.created_at,o.expires_at,o.paid_at,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 200'));
   app.post('/api/v1/admin/license/orders/:id/check',{preHandler:admin,config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async req=>{
     if(!uuid.test(req.params.id||''))throw fail(400,'ID pesanan tidak valid');
     const [order]=await rows('SELECT * FROM license_orders WHERE id=?',[req.params.id]);
