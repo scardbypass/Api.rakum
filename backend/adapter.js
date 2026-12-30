@@ -3,7 +3,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 export const ayo={base:'https://api.ayoketamannasional.kehutanan.go.id',calendar:'/transaksi/booking/loket?slug={slug}',quota:'/transaksi/loket/list',method:'POST',payload:{loket:'{uid}',tglStart:'{start}',tglEnd:'{end}'},quotaPath:'data.0.sisa_kuota',successPath:'success',ttl:120};
 export const tiket={adapter:'tiket',base:'https://api.tiketpendakian.com',quota:'/api/cart/ticket/show-quota',method:'POST',payload:{mountain_id:'{slug}',mountain_gate_id:'{uid}'},ttl:300};
 export const bimawari={adapter:'bimawari',base:'https://visit.bimawari.com',quota:'/api/public.php?action=kuota',status:'/api/public.php?action=status',method:'GET',ttl:300};
-export function configOf(raw){const c=typeof raw==='string'?JSON.parse(raw):raw;if(!c||!['ayo','tiket','bimawari','custom','html'].includes(c.adapter))throw Error('Adapter tidak didukung');return c.adapter==='ayo'?{...ayo,...c}:c.adapter==='tiket'?{...tiket,ttl:c.ttl??300}:c.adapter==='bimawari'?{...bimawari,ttl:c.ttl??300}:c}
+export function configOf(raw){const c=typeof raw==='string'?JSON.parse(raw):raw;if(!c||!['ayo','tiket','bimawari','custom','html','notice'].includes(c.adapter))throw Error('Adapter tidak didukung');return c.adapter==='ayo'?{...ayo,...c}:c.adapter==='tiket'?{...tiket,ttl:c.ttl??300}:c.adapter==='bimawari'?{...bimawari,ttl:c.ttl??300}:c}
 export function at(o,path){return String(path||'').split('.').reduce((v,k)=>v!=null&&Object.hasOwn(v,k)?v[k]:undefined,o)}
 function template(v,p,encode=false){if(typeof v==='string')return v.replace(/\{(slug|uid|start|end)\}/g,(_,k)=>encode?encodeURIComponent(p[k]??''):String(p[k]??''));if(Array.isArray(v))return v.map(x=>template(x,p));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,template(x,p)]));return v}
 let queue=Promise.resolve();
@@ -29,6 +29,7 @@ export async function htmlQuota(c,html){
 }
 export function validateSourceConfig(raw){
   const c=configOf(raw);
+  if(c.adapter==='notice')return validateNotice(c);
   let url;try{url=new URL(c.base)}catch{throw Error('Base URL wajib diisi')}
   if(url.protocol!=='https:'||!isDomain(url.hostname)||url.username||url.password||url.port||url.pathname!=='/'||url.search||url.hash)throw Error('Base URL harus origin HTTPS tanpa path atau kredensial');
   if(typeof c.quota!=='string'||!c.quota.startsWith('/')||c.quota.startsWith('//')||c.quota.length>1500)throw Error('Endpoint harus dimulai dengan /');
@@ -57,6 +58,29 @@ function dailyQuota(dates,start){const quota=dates.get(start);return quota===und
 // The public feed covers a single trail. Missing dates are not confirmed slots.
 const jakartaToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date());
 const isDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+// Official announcements only; never contact an upstream or infer availability.
+function validateNotice(c){
+  let url;try{url=new URL(c.source_url)}catch{throw Error('URL informasi resmi wajib diisi')}
+  if(url.protocol!=='https:'||!isDomain(url.hostname)||url.username||url.password||url.port||url.href.length>1000)throw Error('URL informasi harus HTTPS tanpa kredensial');
+  if(typeof c.note!=='string'||!c.note.trim()||c.note.length>500)throw Error('Catatan sumber wajib diisi (maksimal 500 karakter)');
+  const a=c.closed_from||'',b=c.closed_until||'';
+  if((a||b)&&(!isDate(a)||!isDate(b)||a>b))throw Error('Periode penutupan tidak valid');
+  if(!isDate(c.verified_on))throw Error('Tanggal verifikasi wajib diisi');
+  return {adapter:'notice',source_url:url.href,note:c.note.trim(),verified_on:c.verified_on,closed_from:a,closed_until:b};
+}
+function noticeDay(c,start,today){
+  if(start<today)return {status:'past',quota:null};
+  return {status:c.closed_from&&start>=c.closed_from&&start<=c.closed_until?'closed':'unknown',quota:null};
+}
+export function noticeCalendar(raw,l,month,today=jakartaToday()){
+  const c=validateNotice(raw),[y,m]=month.split('-').map(Number),dates=[];
+  for(let n=1;n<=new Date(Date.UTC(y,m,0)).getUTCDate();n++){
+    const start=new Date(Date.UTC(y,m-1,n)).toISOString().slice(0,10);
+    const {status,quota}=noticeDay(c,start,today);
+    dates.push({start,end:start,...bookingStatus(status,quota,l)});
+  }
+  return {month,dates,quota_basis:'departure_date',source_mode:'notice',source_note:c.note,source_url:c.source_url,source_verified_on:c.verified_on,checked_at:null};
+}
 export async function bimawariDates(c,send=request){
   const state=await send(c,c.status,{},'GET');
   const status=state?.data?.STATUS_JALUR;
@@ -81,10 +105,11 @@ function bimawariDay(feed,start,today){
   return day??{status:'unknown',quota:null};
 }
 export async function probe(c,p,send=request){
+  if(c.adapter==='notice')return noticeDay(validateNotice(c),p.start,jakartaToday());
   if(c.adapter==='bimawari')return bimawariDay(await bimawariDates(c,send),p.start,jakartaToday());
   if(c.adapter==='tiket')return dailyQuota(await tiketDates(c,p,send),p.start);
 const r=await send(c,c.quota,p,c.adapter==='html'?'GET':c.method||'POST',c.payload);if(c.adapter!=='html'&&c.successPath&&at(r,c.successPath)!==true)throw Error('Sumber gagal');const q=c.adapter==='html'?await htmlQuota(c,r):at(r,c.quotaPath);if(!Number.isSafeInteger(q)||q<0)throw Error('Mapping kuota tidak valid');return {status:q===0?'full':'available',quota:q}}
-export async function monthQuota(c,l,month,send=request,today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date())){if(c.adapter==='bimawari'){
+export async function monthQuota(c,l,month,send=request,today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date())){if(c.adapter==='notice')return noticeCalendar(c,l,month,today);if(c.adapter==='bimawari'){
   const feed=await bimawariDates(c,send),[y,m]=month.split('-').map(Number),dates=[];
   for(let n=1;n<=new Date(Date.UTC(y,m,0)).getUTCDate();n++){
     const start=new Date(Date.UTC(y,m-1,n)).toISOString().slice(0,10);
