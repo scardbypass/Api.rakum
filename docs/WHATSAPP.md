@@ -38,3 +38,15 @@ Users: Akun → Vista Bot → Hubungkan WhatsApp → send prefilled link message
 | DELETE | /api/v1/bot/link | {"ok":true} |
 
 Admin routes require administrator role. Never log, share or cache QR/pairing codes or link URLs. User tokens are one-time Redis keys, consumed atomically. Example status and phone above are synthetic, not real connection results.
+
+### Troubleshooting QR / pairing
+
+The admin action returns once the socket is started, then polls status every 1.5 seconds. Wait for the actual QR event; the image is generated locally in the browser. Pairing code is requested once when WhatsApp emits the pairing-ready QR event; a new user action can retry. The two modes are mutually exclusive. Scan a QR using WhatsApp on another screen, or choose pairing code when administering from the same phone. Code and QR values are never sent to server logs.
+
+If no QR arrives, the UI reports the connection phase and safe error codes. For network failures, check VPS DNS and outbound TCP 443 to web.whatsapp.com:
+```sh
+getent ahosts web.whatsapp.com
+curl -Iv --connect-timeout 10 https://web.whatsapp.com/
+pm2 logs travelslot-api --lines 80 --nostream
+```
+An HTTP response alone does not prove the WhatsApp WebSocket can authenticate. No firewall inbound port is needed. If WhatsApp rejects the connection (e.g. HTTP 405), check the pinned Baileys release compatibility before upgrading; do not disable TLS validation. Do not share QR or pairing code values.
