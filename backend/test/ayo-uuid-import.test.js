@@ -26,6 +26,15 @@ test('migration contains 47 unique supplied UUIDs, 31 groups, 22 enabled',()=>{
   assert.equal(rows.length,47);assert.equal(new Set(rows.map(r=>r[4])).size,47);
   assert.equal(new Set(rows.map(r=>r[2])).size,31);
   assert.equal(rows.filter(r=>r[7]==='1').length,22);
-  assert.match(sql,/NOT EXISTS \(SELECT 1 FROM counters l WHERE l.uid=i.uid\)/);
+  assert.match(sql,/NOT EXISTS \(SELECT 1 FROM counters l WHERE l.uid=i.uid COLLATE utf8mb4_unicode_ci\)/);
   assert.equal(rows[0][6],'2');
+});
+
+test('import uses explicit collation in staging table and all UUID/slug joins',()=>{
+  const sql=readFileSync(new URL('../../migrations/020-ayo-uuid-catalog.sql',import.meta.url),'utf8');
+  assert.match(sql,/SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci/);
+  assert.match(sql,/DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci/);
+  const comparisons=[...sql.matchAll(/(?:l\.uid=i\.uid|d2?\.slug=i\.slug)([^\n)]+)/g)];
+  assert.equal(comparisons.length,5);
+  for(const comparison of comparisons)assert.match(comparison[1],/^ COLLATE utf8mb4_unicode_ci/);
 });
