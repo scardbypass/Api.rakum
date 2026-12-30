@@ -164,3 +164,14 @@ pm2 save
 Jalankan migrasi setelah skema/migrasi sebelumnya. Audit SQL menampilkan 47 UUID bila semuanya terpasang. Ulang migrasi secara berurutan aman karena UUID lama tidak ditimpa; jika kategori Taman Nasional telah memakai adapter lain, impor tidak menimpanya. Admin dapat menguji setiap UUID di Uji koneksi sumber, lalu mengaktifkan pengecekan pada loket. Sumber harus diizinkan melalui SOURCE_ENABLED/SOURCE_HOSTS.
 
 Loket baru menggunakan mode UID saja karena slug resmi tidak diberikan (kecuali Rakum); durasi awal Kerinci dan Rakum 2 hari, lainnya 1 hari sebagai pengaturan cek sementara, bukan durasi pendakian resmi. Ubah durasi dan minimum booking setelah diverifikasi. Tidak ada inferensi hari tutup tanpa kalender resmi. Cache hasil yang sukses 300 detik. Sembalun bukan konfirmasi pembukaan Rinjani.
+
+## V20 — Visibilitas destinasi dan ketahanan pembayaran
+
+Admin → Katalog → Destinasi: tombol Sembunyikan/Tampilkan, pencarian, filter status.
+Admin → Lisensi: Cek PG dan Pulihkan untuk transaksi yang kehilangan ID BayarGo.
+Jangan membuat pembayaran ulang jika transaksi lama masih tidak pasti. Cocokkan
+merchant reference di dashboard BayarGo sebelum pemulihan. Admin → Pengaturan
+tetap menyediakan BayarGo QRIS, manual WhatsApp, dan off.
+Tidak perlu migrasi database baru jika sudah memakai skema V19. Upgrade dengan
+git pull, build frontend, chmod artefak dist, restart travelslot-api dan pm2 save.
+Uji memakai merchant sandbox/yang diizinkan sebelum mengaktifkan pembayaran nyata.
