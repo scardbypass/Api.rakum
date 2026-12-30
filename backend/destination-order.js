@@ -10,7 +10,7 @@ export function moveDestination(ids,id,position){
 // No source call for a route whose provider does not publish calendar quotas.
 export function unavailableCalendar(month,today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date()),minBooking=1){
  const [y,m]=month.split('-').map(Number);
- return {month,quota_basis:'departure_date',source_note:'Kuota tidak dipublikasikan oleh sumber',checked_at:null,dates:Array.from({length:new Date(Date.UTC(y,m,0)).getUTCDate()},(_,i)=>{
+ return {month,quota_basis:'departure_date',source_note:'Pengecekan kuota belum diaktifkan atau belum terkonfirmasi.',checked_at:null,dates:Array.from({length:new Date(Date.UTC(y,m,0)).getUTCDate()},(_,i)=>{
   const start=new Date(Date.UTC(y,m-1,i+1)).toISOString().slice(0,10);
   return {start,end:start,status:start<today?'past':'unknown',quota:null,min_booking:minBooking,bookable:false};
  })};
