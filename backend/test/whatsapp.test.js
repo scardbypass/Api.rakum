@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {monthFor,resolveCommand,formatCalendar} from '../whatsapp-commands.js';
+const ds=[{id:1,name:'Gunung Semeru',alias:'Ranu Kumbolo'},{id:2,name:'Argopuro'},{id:3,name:'Gunung Salak 1'}];
+const rs=[{id:1,destination_id:1,destination_name:'Ranu Kumbolo',name:'Ranupani',min_booking:2},{id:2,destination_id:2,destination_name:'Argopuro',name:'Bremi',min_booking:1},{id:3,destination_id:2,destination_name:'Argopuro',name:'Baderan',min_booking:1}];
+const now=new Date('2026-12-31T16:00:00Z');
+test('Jakarta current and next occurrence',()=>{assert.equal(monthFor(null,now),'2026-12');assert.equal(monthFor(3,now),'2027-03');assert.equal(monthFor(null,new Date('2026-12-31T17:00:00Z')),'2027-01')});
+test('Rakum alias, default month, explicit month, numeric choice',()=>{assert.equal(resolveCommand('Rakum 3',ds,rs,null,now).month,'2027-03');assert.equal(resolveCommand('ranu kumbolo',ds,rs,null,now).route.id,1);assert.equal(resolveCommand('1',ds,rs,null,now).route.id,1)});
+test('Argopuro route selection and exact destination with number',()=>{const r=resolveCommand('Argopuro 3',ds,rs,null,now);assert.equal(r.kind,'routes');assert.equal(r.routes.length,2);assert.equal(resolveCommand('brami',ds,rs,{id:2,month:r.month},now).month,'2027-03');assert.equal(resolveCommand('Bremi 4',ds,rs,{id:2,month:r.month},now).month,'2027-04');assert.equal(resolveCommand('Gunung Salak 1',ds,rs,null,now).destination.id,3)});
+test('date range and minimum slots, distinguish unknown from closed',()=>{const out=formatCalendar(rs[0],'2027-02',{dates:[{start:'2027-02-28',end:'2027-03-01',status:'available',quota:1},{start:'2027-02-27',end:'2027-02-28',status:'unknown',quota:null},{start:'2027-02-26',end:'2027-02-27',status:'closed',quota:null}]});assert.match(out,/28\/02 – 01\/03  ·  FULL/);assert.match(out,/27\/02 – 28\/02  ·  —/);assert.match(out,/TUTUP/)});

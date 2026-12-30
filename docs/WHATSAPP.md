@@ -1,0 +1,40 @@
+# Vista Bot (Baileys)
+
+Bot runs in the existing Fastify process (one PM2 instance, fork mode). No external bot process. Use a dedicated WhatsApp number; Baileys is an unofficial linked-device client and WhatsApp may restrict/disconnect it. No group replies, broadcasts or automatic booking.
+
+## Installation
+From the project root:
+```sh
+mariadb travelslot < migrations/022-whatsapp-bot.sql
+npm --prefix backend ci
+npm --prefix frontend ci
+npm --prefix frontend run build
+find frontend/dist -type d -exec chmod 755 {} +
+find frontend/dist -type f -exec chmod 644 {} +
+pm2 restart travelslot-api --update-env
+pm2 save
+```
+Admin → Pengaturan → Bot WhatsApp. Save international phone, then QR or Pairing code. Scan via WhatsApp → Linked devices; wait for Online. QR may omit expected phone; on success the connected number is recorded. Pause retains credentials; reconnect resumes; delete removes local credentials and attempts logout when online. If offline, remove the old linked device in WhatsApp itself. Do not expose or copy backend/.vista-wa. Keep it outside nginx's document root, back it up securely only if necessary. Single-process deployment only; don't run a second instance against the same auth directory.
+
+Users: Akun → Vista Bot → Hubungkan WhatsApp → send prefilled link message within five minutes. This verifies ownership of the sending WhatsApp identity; the unverified profile phone is not used for authentication. Subsequent visits can open the bot directly. Unlink in Akun. No license purchase required to link, but calendar access checks current license and suspension on each message.
+
+## Commands
+- menu: OT name, remaining days, active destinations.
+- rakum / ranu kumbolo: calendar this month (Asia/Jakarta).
+- rakum 3: nearest upcoming March (including current month).
+- Argopuro: list available active routes; Bremi or Baderan selects route.
+- Bremi 3: March on that route.
+- Number from menu: destination selection.
+- Full/closed/unknown/error are distinct; the same server quota rules and cache as the web apply.
+
+## REST (web JWT only; Bearer JWT)
+| Method | Path | Body / result |
+|---|---|---|
+| GET | /api/v1/admin/bot | status, phone, actual_phone, qr, pairing_code, registered, error |
+| PATCH | /api/v1/admin/bot | {"phone":"6281234567890"} |
+| POST | /api/v1/admin/bot/action | {"action":"qr"}; pair, reconnect, pause, delete |
+| GET | /api/v1/bot | {"connected":true,"phone":"6281234567890","linked":false} |
+| POST | /api/v1/bot/link | {} → {"url":"https://wa.me/…","expires_in":300} |
+| DELETE | /api/v1/bot/link | {"ok":true} |
+
+Admin routes require administrator role. Never log, share or cache QR/pairing codes or link URLs. User tokens are one-time Redis keys, consumed atomically. Example status and phone above are synthetic, not real connection results.
