@@ -1,7 +1,7 @@
 import {randomBytes,createHash} from 'node:crypto';
 import {mkdir,rm} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {resolveCommand,formatCalendar} from './whatsapp-commands.js';
+import {resolveCommand,formatCalendar,formatMenu,formatChecking,checkQuotaWithProgress} from './whatsapp-commands.js';
 import {calendarImageMessage} from './whatsapp-calendar.js';
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const sha=s=>createHash('sha256').update(s).digest('hex');
@@ -140,8 +140,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
    const destinations=await listDestinations(),routes=await listRoutes(),result=resolveCommand(text,destinations,routes,contexts.get(sender));
    if(result.kind==='menu'){
     contexts.delete(sender);
-    const days=account.role==='admin'?'Admin':Math.max(0,Math.ceil((new Date(account.expires_at)-Date.now())/86400000))+' hari';
-    return send(socket,reply,['*VISTA API*','Nama OT: '+account.name,'Masa aktif: '+days,'','*Daftar destinasi*',...destinations.slice(0,180).map((d,i)=>String(i+1).padStart(2,'0')+'. '+d.name),'','Ketik nama atau nomor destinasi.','Contoh: rakum / rakum 3'].join('\n'));
+    return send(socket,reply,formatMenu(account,destinations));
    }
    if(result.kind==='routes'){
     contexts.set(sender,{id:result.destination.id,month:result.month,time:now});
@@ -149,7 +148,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
    }
    if(result.kind==='ambiguous')return send(socket,reply,'Pilih nama lengkap:\n'+result.choices.join('\n'));
    if(result.kind==='quota'){
-    let data;try{data=await getQuota(result.route.id,result.month)}catch{return send(socket,reply,'Kalender belum dapat dimuat. Coba lagi beberapa saat.')}
+    let data;try{data=await checkQuotaWithProgress(()=>send(socket,reply,formatChecking(result.route,result.month)),()=>getQuota(result.route.id,result.month))}catch{return send(socket,reply,'Kalender belum dapat dimuat. Coba lagi beberapa saat.')}
     let payload;try{payload=await calendarImageMessage(result.route,result.month,data,account.name)}catch{app.log?.warn({stage:'calendar_png'},'Vista WhatsApp: calendar render failed; using text');payload=formatCalendar(result.route,result.month,data)}
     // WhatsApp captions have practical length limits; never drop quota rows.
     if(typeof payload==='object'&&payload.caption.length>1000){const list=payload.caption;await send(socket,reply,{...payload,caption:'Kalender kuota'});return send(socket,reply,list)}
