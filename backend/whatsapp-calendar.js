@@ -40,9 +40,16 @@ export function calendarModel(route,month,data,otName){
 }
 export function calendarCaption(model){
  const {counts:c}=model;
+ const rows=model.cells.map(cell=>{
+  const start=dayLabel(cell.start);
+  const end=cell.end!==cell.start?dayLabel(cell.end)+(cell.end.slice(0,7)!==model.month?' '+(MONTHS[Number(cell.end.slice(5,7))-1]||''):''):null;
+  const date=end?start+'–'+end:start;
+  const slot=cell.quota!==null?cell.quota+' pax':({full:'FULL',closed:'TUTUP',past:'LEWAT',unknown:'—',error:'GAGAL CEK'}[cell.status]||'—');
+  return date+'  ·  '+slot;
+ });
  return ['*'+model.destination+'* · '+model.label,
  model.route+' · '+(c.available+c.limited)+' tanggal tersedia',
- 'Ketuk gambar untuk melihat kalender.','Ketik menu untuk destinasi lain.'].join('\n');
+ '',...rows,'','— = belum ada data','Ketik menu untuk destinasi lain.'].join('\n');
 }
 function fit(ctx,str,maxWidth,initial,min,weight=600){
  let size=initial;const font=()=>ctx.font=weight+' '+size+'px sans-serif';font();
