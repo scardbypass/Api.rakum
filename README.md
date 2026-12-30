@@ -175,3 +175,15 @@ tetap menyediakan BayarGo QRIS, manual WhatsApp, dan off.
 Tidak perlu migrasi database baru jika sudah memakai skema V19. Upgrade dengan
 git pull, build frontend, chmod artefak dist, restart travelslot-api dan pm2 save.
 Uji memakai merchant sandbox/yang diizinkan sebelum mengaktifkan pembayaran nyata.
+
+## V21 — Countdown pembayaran
+
+Jalankan migrasi tambahan sebelum restart backend:
+```bash
+mariadb travelslot < migrations/021-payment-expiry.sql
+```
+Kolom baru nullable; tidak mengubah masa aktif akun, transaksi, atau paket yang
+sudah ada. Waktu expire mengikuti `payment.expires_at` dari BayarGo, bukan
+pengaturan durasi lokal. User dan admin melihat deadline dalam WIB; ketika timer
+nol, QR dan tautan pembayaran disembunyikan sementara pengecekan status tetap
+berjalan. Gunakan prosedur build dan restart V20 seperti biasa.
