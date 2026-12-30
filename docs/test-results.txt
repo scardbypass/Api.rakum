@@ -109,3 +109,8 @@ V13 local verification:
 - Frontend production build passed; non-blocking lucide-react directives warning.
 - Node syntax checks passed.
 - No real payments, live external source tests, MariaDB migration/transaction integration, or visual browser test performed.
+
+V22 – local verification
+node --test backend/test/*.test.js: 65 passed, 0 failed.
+npm --prefix frontend run build: successful (Vite; non-blocking lucide "use client" warning).
+Cancellation tested with mocked provider; no actual transaction or live MariaDB role update performed.
