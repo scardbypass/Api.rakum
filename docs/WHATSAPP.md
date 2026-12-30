@@ -54,3 +54,9 @@ An HTTP response alone does not prove the WhatsApp WebSocket can authenticate. N
 ### Baileys 7.3.1
 
 Pinned dependency upgraded from 7.0.0-rc14 to 7.3.1 (Node >=20). The installed library supplies the WhatsApp Web protocol version. Socket listeners are attached before calling connect(), and Vista remains responsible for reconnecting. Run npm --prefix backend ci after pulling. If 405 persists, inspect safe diagnostics first; if no device has ever been linked and old credentials remain, use Hapus sesi in the admin before linking again. Do not remove a functioning session.
+
+### Personalized calendar image
+
+The bot sends a single PNG calendar for quota commands (e.g. `rakum 1` and `Bremi 3`). Each date is aligned to the correct weekday, and multi-day dates include the end date, including month changes. It uses the account's current verified-linked OT name as a subtle repeating watermark and footer. The name is sourced from that account in the database, not a chat command. The existing quota service determines status and minimum booking, so Rakum quota 1 remains FULL. Missing dates show no data; source errors are distinct. The image is created per request in memory; only quota data uses the shared cache. If image rendering fails, the bot falls back to text without disrupting the server.
+
+Install the native canvas dependency with `npm --prefix backend ci` on the VPS. On Debian, ensure a system sans-serif font is installed (e.g. `apt install fonts-dejavu-core` if fonts are missing). No extra PM2 process or database migration is needed. Calendar photos may be compressed by WhatsApp, and the watermark is attribution rather than copy protection.

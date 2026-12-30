@@ -2,6 +2,7 @@ import {randomBytes,createHash} from 'node:crypto';
 import {mkdir,rm} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {resolveCommand,formatCalendar} from './whatsapp-commands.js';
+import {calendarImageMessage} from './whatsapp-calendar.js';
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const phoneOf=value=>{
@@ -110,7 +111,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
    void current.connect().catch(e=>{if(gen===generation){report(e,phase,'Koneksi WhatsApp gagal dibuka. Periksa diagnostik.');stop();state='error';phase='error'}});
   }catch(e){if(gen===generation){report(e,phase,'Gagal memulai Baileys. Periksa instalasi dan koneksi VPS.');stop();state='error';phase='error'}}
  }
- async function send(socket,jid,text){if(socket===sock&&state==='connected')await socket.sendMessage(jid,{text})}
+ async function send(socket,jid,text){if(socket===sock&&state==='connected')await socket.sendMessage(jid,typeof text==='string'?{text}:text)}
  async function handle(socket,msg){
   const key=msg.key||{},reply=key.remoteJid;
   if(key.fromMe||!jidOk(reply))return;
@@ -148,7 +149,9 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
    }
    if(result.kind==='ambiguous')return send(socket,reply,'Pilih nama lengkap:\n'+result.choices.join('\n'));
    if(result.kind==='quota'){
-    try{return await send(socket,reply,formatCalendar(result.route,result.month,await getQuota(result.route.id,result.month)))}catch{return send(socket,reply,'Kalender belum dapat dimuat. Coba lagi beberapa saat.')}
+    let data;try{data=await getQuota(result.route.id,result.month)}catch{return send(socket,reply,'Kalender belum dapat dimuat. Coba lagi beberapa saat.')}
+    let payload;try{payload=await calendarImageMessage(result.route,result.month,data,account.name)}catch{app.log?.warn({stage:'calendar_png'},'Vista WhatsApp: calendar render failed; using text');payload=formatCalendar(result.route,result.month,data)}
+    return send(socket,reply,payload);
    }
    return send(socket,reply,'Destinasi tidak ditemukan. Ketik menu untuk melihat daftar.');
   }finally{working--}
