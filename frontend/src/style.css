@@ -115,3 +115,31 @@
 .admin-payment-actions{display:grid;justify-items:end;gap:7px;flex-shrink:0}.admin-payment-actions button{font-size:12px;padding:7px 10px}
 
 .payment-countdown{display:grid;gap:5px;justify-items:center;text-align:center;padding:15px;margin:12px 0;background:#e8f1ff;border:1px solid #c5d9fa;border-radius:17px;color:#174a8b}.payment-countdown span{display:flex;align-items:center;gap:6px;font-size:13px}.payment-countdown strong{font-size:32px;font-weight:750;letter-spacing:1px;font-variant-numeric:tabular-nums}.payment-countdown small{font-size:12px}.payment-countdown p{margin:4px 0 0;font-size:12px;line-height:1.5}.payment-countdown.urgent{color:#a44222;background:#fff0e5;border-color:#f2c8ae}[data-theme=dark] .payment-countdown{background:#203c60;color:#c7e1ff;border-color:#3f628c}[data-theme=dark] .payment-countdown.urgent{background:#493327;color:#ffccab;border-color:#81503a}
+
+/* V22 — compact administration controls, shared by both themes */
+.admin-search{display:flex;align-items:center;gap:10px;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:4px 12px;margin:12px 0;color:var(--muted)}
+.admin-search input{flex:1!important;min-width:0!important;border:0!important;background:transparent!important;padding:10px 0!important;box-shadow:none!important;margin:0!important}
+.admin-search button{background:transparent!important;padding:5px!important;min-width:30px;color:var(--muted)!important}
+.admin-role-filter{margin-bottom:12px}
+.catalog-editor{animation:admin-enter .22s ease-out;display:grid;gap:12px;min-width:0}
+.catalog-editor .editor-back{display:flex;align-items:center;gap:8px;justify-content:flex-start;width:max-content;max-width:100%;background:transparent;color:var(--accent,#2563eb);padding:8px 0}
+.catalog-editor h2{margin:0;font-size:24px}
+.catalog-editor label{min-width:0}
+.catalog-editor input,.catalog-editor select{min-width:0;max-width:100%}
+.danger-outline{border:1px solid #dc262655!important;background:#dc26260c!important;color:#e24a4a!important;padding:10px 12px;border-radius:12px}
+.settings-heading{display:none!important}
+.settings-card,.trial-card{padding:18px!important;border-radius:21px!important}
+.settings-card h2,.trial-card h2{font-size:17px!important;letter-spacing:-.025em}
+.settings-card .payment-modes{display:grid;gap:0!important;border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.settings-card .mode-option{border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important;padding:13px 12px!important;min-height:68px;display:grid;grid-template-columns:38px minmax(0,1fr) 20px;text-align:left;align-items:center;gap:10px;background:transparent}
+.settings-card .mode-option+.mode-option{border-top:1px solid var(--line)!important}
+.settings-card .mode-option.selected{background:#2c80ed12!important}
+.settings-card .mode-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center}
+.settings-card .mode-option small{display:block;font-size:12px;line-height:1.4}
+.settings-card .mode-option b{font-size:14px}
+.settings-card .mode-option i{justify-self:end}
+.settings-card .source-note{font-size:12px;line-height:1.5}
+.settings-card form{gap:16px}
+.trial-card p{font-size:13px;line-height:1.5;margin:12px 0 0}
+@keyframes admin-enter{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.catalog-editor{animation:none}}

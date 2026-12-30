@@ -403,3 +403,38 @@ BayarGo tetap berlangsung. Hanya status expired dari provider yang mengizinkan
 pesanan kedaluwarsa dianggap selesai tanpa pembayaran, dan pembeli bisa memilih
 paket baru jika belum membayar. Deadline yang hilang tidak diisi angka perkiraan.
 Pesanan pending lama mendapatkan deadline saat detail berikutnya berhasil dicek.
+
+### V22 – Pembatalan pembayaran lisensi dan role pengguna
+
+Semua endpoint berikut menggunakan token login JWT (bukan API key developer).
+Pembatalan tidak membuat refund, tidak mengurangi masa aktif, dan tidak mengubah status menjadi batal tanpa konfirmasi penyedia.
+
+| Method | Endpoint | Akses |
+|---|---|---|
+| POST | /api/v1/license/orders/:id/cancel | Pemilik transaksi |
+| POST | /api/v1/admin/license/orders/:id/cancel | Admin |
+| PATCH | /api/v1/admin/users/:id | Admin |
+
+Contoh pembatalan (tanpa payload, gunakan ID pesanan Vista):
+
+```bash
+curl -X POST "https://vista.scard-project.id/api/v1/license/orders/ORDER_UUID/cancel" \
+  -H "Authorization: Bearer JWT_LOGIN"
+```
+
+Response adalah objek pesanan yang sama seperti endpoint check. Contoh ringkas (ilustrasi):
+```json
+{"id":"ORDER_UUID","status":"cancelled","provider_status":"cancelled","days":30,"amount":100000}
+```
+
+Server memeriksa detail BayarGo sebelum dan sesudah POST cancel memakai Idempotency-Key tetap, tanpa body. Hanya pembayaran berstatus pending dengan provider GoPay QRIS dapat dibatalkan melalui endpoint ini. Jika pembayaran ternyata sudah paid/settled, lisensi diproses sesuai status terverifikasi; tidak ada refund otomatis. Provider lain atau status refund_processing tidak dikirim ke cancel. Worker setiap 30 detik memeriksa antrean pesanan, dan mencoba pembatalan GoPay setelah deadline asli BayarGo lewat apabila masih pending. Jika belum ada deadline/status konfirmasi, tidak menebak expiry. Status expired digunakan apabila BayarGo mengonfirmasi expired.
+Sumber kontrak: https://docs.bayargo.id/using-platform/cancel-payment
+
+Contoh perubahan role (ID pengguna lain):
+```bash
+curl -X PATCH "https://vista.scard-project.id/api/v1/admin/users/42" \
+  -H "Authorization: Bearer JWT_ADMIN" \
+  -H "Content-Type: application/json" \
+  -d '{"role":"admin"}'
+```
+Respons: `{"ok":true}`. Role valid: admin atau user. Perubahan akun sendiri ditolak (403), perubahan role membatalkan sesi target, dan audit log mencatat tindakan. Jika pembayaran belum dapat dibatalkan atau status berubah, cek status lagi sebelum membuat transaksi baru.

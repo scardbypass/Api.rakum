@@ -187,3 +187,12 @@ sudah ada. Waktu expire mengikuti `payment.expires_at` dari BayarGo, bukan
 pengaturan durasi lokal. User dan admin melihat deadline dalam WIB; ketika timer
 nol, QR dan tautan pembayaran disembunyikan sementara pengecekan status tetap
 berjalan. Gunakan prosedur build dan restart V20 seperti biasa.
+
+### V22 — Admin console
+- Pencarian kawasan, destinasi (alias/slug), loket (UID/nama destinasi), pengguna, serta transaksi lisensi.
+- Edit katalog menggunakan tampilan khusus; kembali ke daftar setelah simpan.
+- Role admin/user bisa diubah untuk akun lain, dengan audit dan invalidasi sesi.
+- Pengaturan pembayaran lebih ringkas, tersedia trial, BayarGo, manual, dan nonaktif.
+- Pembatalan BayarGo GoPay QRIS oleh pemilik atau admin; worker memeriksa deadline dan status provider.
+- Tidak ada migrasi database baru pada V22. Pastikan migrasi V21 payment expiry telah diterapkan.
+- Uji: `node --test backend/test/*.test.js` lalu `npm --prefix frontend run build`.

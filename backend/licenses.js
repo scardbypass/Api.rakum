@@ -1,6 +1,6 @@
 import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,validatePaymentSettings,encryptSecret} from './payment-config.js';
 import {db,rows} from './db.js';
-import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry} from './bayargo.js';
+import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry,cancelPendingPayment} from './bayargo.js';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,UTC_TIMESTAMP(3) AS server_time';
@@ -39,7 +39,7 @@ export function paymentTransition(current,incoming,detail){
   if(current!=='pending'&&incoming==='pending')return current;
   return incoming;
 }
-async function reconcile(order,{create=false,config,explicit=false}={}) {
+async function reconcile(order,{create=false,config,explicit=false,automatic=false}={}) {
   if(running.has(order.id))return running.get(order.id);
   const job=(async()=>{
     if(order.status!=='pending'&&(!explicit||!order.provider_id))return;
@@ -48,8 +48,8 @@ async function reconcile(order,{create=false,config,explicit=false}={}) {
     if(create&&!order.provider_id&&settings.mode!=='bayargo')throw fail(503,'Pembayaran BayarGo dinonaktifkan');
     if(create&&!order.provider_id&&Date.now()-new Date(order.created_at).getTime()>15*60*1000)throw fail(409,'Pesanan lama belum memiliki ID pembayaran. Hubungi admin untuk memeriksa transaksi merchant sebelum mencoba lagi.');
     if(order.provider_id){
-      const p=await gatewayRequest('/payments/'+encodeURIComponent(order.provider_id),{secret:settings.secret});
-      await applyPayment(order,p);
+      if(automatic)await cancelPendingPayment(order,{secret:settings.secret,apply:applyPayment,automatic:true});
+      else{const p=await gatewayRequest('/payments/'+encodeURIComponent(order.provider_id),{secret:settings.secret});await applyPayment(order,p);}
     }else if(create){
       const p=await gatewayRequest('/payments',{method:'POST',key:order.id,secret:settings.secret,body:{amount:order.amount,currency:'IDR',payment_method:'qris',merchant_reference_id:order.id}});
       await applyPayment(order,p,{detail:false});
@@ -59,6 +59,18 @@ async function reconcile(order,{create=false,config,explicit=false}={}) {
         await applyPayment(linked,await gatewayRequest('/payments/'+encodeURIComponent(p.id),{secret:settings.secret}));
       }
     }
+  })();
+  running.set(order.id,job);
+  try{await job}finally{running.delete(order.id)}
+}
+async function cancelOrder(order){
+  // Wait for an in-flight create/check, then serialize cancellation with further checks.
+  while(running.has(order.id)){try{await running.get(order.id)}catch{}}
+  const job=(async()=>{
+    const [fresh]=await rows('SELECT * FROM license_orders WHERE id=?',[order.id]);
+    if(!fresh||fresh.status!=='pending')throw fail(409,'Hanya pembayaran menunggu yang bisa dibatalkan');
+    const settings=await paymentConfig();
+    await cancelPendingPayment(fresh,{secret:settings.secret,apply:applyPayment});
   })();
   running.set(order.id,job);
   try{await job}finally{running.delete(order.id)}
@@ -87,6 +99,18 @@ export function registerLicenses(app,{auth,admin}) {
     const order=await orderById(req.params.id,req.account.id);
     if(order.provider_id)await reconcile(order,{explicit:true});
     else if(order.status==='pending')throw fail(409,'ID pembayaran belum tersedia. Lanjutkan pesanan yang sama dari riwayat.');
+    return (await rows('SELECT '+publicColumns+' FROM license_orders WHERE id=?',[order.id]))[0];
+  });
+  app.post('/api/v1/license/orders/:id/cancel',{preHandler:auth,config:{rateLimit:{max:6,timeWindow:'1 minute'}}},async req=>{
+    const order=await orderById(req.params.id,req.account.id);
+    await cancelOrder(order);
+    return (await rows('SELECT '+publicColumns+' FROM license_orders WHERE id=?',[order.id]))[0];
+  });
+  app.post('/api/v1/admin/license/orders/:id/cancel',{preHandler:admin,config:{rateLimit:{max:6,timeWindow:'1 minute'}}},async req=>{
+    const [order]=await rows('SELECT * FROM license_orders WHERE id=?',[req.params.id]);
+    if(!order)throw fail(404,'Pesanan tidak ditemukan');
+    await cancelOrder(order);
+    await rows('INSERT INTO audit_logs(actor_id,action,target) VALUES (?,?,?)',[req.account.id,'license.cancel',order.id]);
     return (await rows('SELECT '+publicColumns+' FROM license_orders WHERE id=?',[order.id]))[0];
   });
   app.get('/api/v1/admin/payment-settings',{preHandler:admin},async()=>adminPaymentSettings(await paymentConfig()));
@@ -126,7 +150,7 @@ export function registerLicenses(app,{auth,admin}) {
     try{
       const config=await paymentConfig();if(!config.secret)return;
       const orders=await rows("SELECT * FROM license_orders WHERE status='pending' AND provider_id IS NOT NULL ORDER BY COALESCE(checked_at,created_at) LIMIT 20");
-      for(const o of orders){try{await reconcile(o,{config})}catch{await rows('UPDATE license_orders SET checked_at=UTC_TIMESTAMP() WHERE id=?',[o.id]);app.log.warn('BayarGo reconciliation deferred')}}
+      for(const o of orders){try{await reconcile(o,{config,automatic:true})}catch{await rows('UPDATE license_orders SET checked_at=UTC_TIMESTAMP() WHERE id=?',[o.id]);app.log.warn('BayarGo reconciliation deferred')}}
     }catch{app.log.warn('License reconciliation unavailable')}finally{polling=false}
   },30000);
   timer.unref();
