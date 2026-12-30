@@ -1,0 +1,651 @@
+[
+  {
+    "mountain": {
+      "id": "9bb526bf-86b1-48c0-9a65-fd59decc093a",
+      "name": "Bukit Jabal - Gunung Malang",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "9bb52786-c7bb-4a50-9587-080b4d6dd5e2",
+        "mountain_id": "9bb526bf-86b1-48c0-9a65-fd59decc093a",
+        "name": "Bukit Jabal",
+        "is_show_quota": true,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcdb7b-96a4-4488-967b-94f395db3cad",
+      "name": "Gunung Bekel",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "98c306c3-8dad-4ead-ac52-3759548df649",
+        "mountain_id": "98bcdb7b-96a4-4488-967b-94f395db3cad",
+        "name": "Jolotundo",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcbcb9-9a25-4a52-b393-ccba652e9d07",
+      "name": "Gunung Bismo",
+      "is_active": true,
+      "is_available": false
+    },
+    "gates": []
+  },
+  {
+    "mountain": {
+      "id": "9cb55198-7581-4066-b9a5-5e5fefd7c940",
+      "name": "Gunung Bokong",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "9cb571dd-c098-4807-a22e-f2e3ded878fe",
+        "mountain_id": "9cb55198-7581-4066-b9a5-5e5fefd7c940",
+        "name": "Toyomerto (Panderman)",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcdd91-384d-4504-b098-a2117faca149",
+      "name": "Gunung Buthak",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "98c30791-509a-4fba-bff9-ba8a737c1b4f",
+        "mountain_id": "98bcdd91-384d-4504-b098-a2117faca149",
+        "name": "Toyomerto (Panderman)",
+        "is_show_quota": true,
+        "minimum_order_ticket": 2
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "9e5dbfca-26b6-406f-8ec0-d8090626bf7f",
+      "name": "Gunung Giyanti",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "9e5dc0de-d6c0-4a7e-9299-d9c290d2663a",
+        "mountain_id": "9e5dbfca-26b6-406f-8ec0-d8090626bf7f",
+        "name": "Giyanti",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "9de8ee22-6220-46e0-a239-bde1e969b54c",
+      "name": "Gunung Kawi - Puncak Kawinajang",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "9f539bc9-51f8-4e7c-aeec-aa6e98e0c50c",
+        "mountain_id": "9de8ee22-6220-46e0-a239-bde1e969b54c",
+        "name": "Ngantang",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bce55c-d06a-49cd-a7ed-9f1ef1706447",
+      "name": "Gunung Kelud",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "9ad06916-039e-494d-95cd-cc16498247d9",
+        "mountain_id": "98bce55c-d06a-49cd-a7ed-9f1ef1706447",
+        "name": "Tulungrejo - Blitar",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "99038229-676d-4954-9beb-d57acd5c0bac",
+        "mountain_id": "98bce55c-d06a-49cd-a7ed-9f1ef1706447",
+        "name": "Karangrejo - Blitar",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "9aada559-6c19-4adf-9705-19ad6d5ec817",
+        "mountain_id": "98bce55c-d06a-49cd-a7ed-9f1ef1706447",
+        "name": "Ngantang - Malang",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcbbfe-c74f-4d06-b51b-a0a4f4e49e10",
+      "name": "Gunung Kembang",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "98c32292-a9e4-47a1-99f7-f294b63e4756",
+        "mountain_id": "98bcbbfe-c74f-4d06-b51b-a0a4f4e49e10",
+        "name": "Lengkong",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "98c322b9-525b-4345-9a2e-74df109ad352",
+        "mountain_id": "98bcbbfe-c74f-4d06-b51b-a0a4f4e49e10",
+        "name": "Kasiyan",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcc034-3fbf-4716-838d-6f79cda3ab1d",
+      "name": "Gunung Lawu",
+      "is_active": true,
+      "is_available": false
+    },
+    "gates": [
+      {
+        "id": "98c32ce6-433d-426b-aa9e-ddb07b72e1fa",
+        "mountain_id": "98bcc034-3fbf-4716-838d-6f79cda3ab1d",
+        "name": "Cemoro Sewu",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "a0e347bb-6e7e-48f7-902b-62a74d3c247f",
+      "name": "Gunung Pakuwaja",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "a0e35014-8512-4260-b335-13ff4089fadf",
+        "mountain_id": "a0e347bb-6e7e-48f7-902b-62a74d3c247f",
+        "name": "Parikesit",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcde73-c2eb-4d69-a65c-286a59e84162",
+      "name": "Gunung Panderman",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "98c30805-3809-4a63-9da0-a01bcf2ba7a0",
+        "mountain_id": "98bcde73-c2eb-4d69-a65c-286a59e84162",
+        "name": "Toyomerto",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcc86c-d346-4c72-8720-bb94e952c520",
+      "name": "Gunung Penanggungan",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "a2498bd7-5d4f-4df1-bb58-892592b5870a",
+        "mountain_id": "98bcc86c-d346-4c72-8720-bb94e952c520",
+        "name": "Sumberlumpang",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "98c302be-da43-4b28-bdcc-0899c5c88a41",
+        "mountain_id": "98bcc86c-d346-4c72-8720-bb94e952c520",
+        "name": "Jolotundo",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "9c00063c-51b5-4289-86db-0381deef8a90",
+        "mountain_id": "98bcc86c-d346-4c72-8720-bb94e952c520",
+        "name": "Kedungudi - Sarah Kelopo",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcea68-a07e-4584-926d-9e41be90c485",
+      "name": "Gunung Rante",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "98c31031-77c6-49c4-89a2-4e80533c34c4",
+        "mountain_id": "98bcea68-a07e-4584-926d-9e41be90c485",
+        "name": "Rante",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "9dceb9e2-96f1-4521-ab14-df77fcb7afbe",
+      "name": "Gunung Selokurung - Puncak Selorejo",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "9f957e94-5cab-4b45-b800-c2579f23061e",
+        "mountain_id": "9dceb9e2-96f1-4521-ab14-df77fcb7afbe",
+        "name": "Waturejo - Ngantang",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "a1904492-a4f3-4a52-ad78-10e8ccfe9915",
+      "name": "Gunung Seroja",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "a1904523-864c-4f7b-a0f0-637ddf15f9ee",
+        "mountain_id": "a1904492-a4f3-4a52-ad78-10e8ccfe9915",
+        "name": "Tieng",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "a226cd55-881b-4b4f-805e-f9fde74da05e",
+        "mountain_id": "a1904492-a4f3-4a52-ad78-10e8ccfe9915",
+        "name": "Kahyangan",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "a227c6cf-53fb-43e9-a873-ded2d75f6f59",
+      "name": "Gunung Setlerep",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "a228b011-c50f-4c36-be6e-5e4ecd45db96",
+        "mountain_id": "a227c6cf-53fb-43e9-a873-ded2d75f6f59",
+        "name": "Kejajar",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "9a2d1e5a-c36b-4dea-82b2-56dd2edd4952",
+      "name": "Gunung Sibuthak",
+      "is_active": true,
+      "is_available": false
+    },
+    "gates": [
+      {
+        "id": "9a2d1eed-34a3-482a-a636-1b88ed666d8e",
+        "mountain_id": "9a2d1e5a-c36b-4dea-82b2-56dd2edd4952",
+        "name": "Sikatok",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcbed4-0337-4e2b-9b7d-2761ee9b6e83",
+      "name": "Gunung Sindoro",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "98c324b2-1d58-45bd-b924-fa7a8ec01545",
+        "mountain_id": "98bcbed4-0337-4e2b-9b7d-2761ee9b6e83",
+        "name": "Alang2 Sewu / Pajero",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "98c32542-6d4c-4e69-ae91-33b3af41f8d9",
+        "mountain_id": "98bcbed4-0337-4e2b-9b7d-2761ee9b6e83",
+        "name": "Sigedang",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      },
+      {
+        "id": "98c324c8-6b14-4578-bc23-720b0859e9f1",
+        "mountain_id": "98bcbed4-0337-4e2b-9b7d-2761ee9b6e83",
+        "name": "Ndoro Arum",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      },
+      {
+        "id": "a080efff-bde1-41a5-84ab-cd0a94be09dd",
+        "mountain_id": "98bcbed4-0337-4e2b-9b7d-2761ee9b6e83",
+        "name": "Watu Lunyu",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      },
+      {
+        "id": "9e5ff72b-494d-4646-a124-119f9405ea92",
+        "mountain_id": "98bcbed4-0337-4e2b-9b7d-2761ee9b6e83",
+        "name": "Kalitengah",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      },
+      {
+        "id": "98c32494-1e8c-42f8-ab9f-0190baeaa48b",
+        "mountain_id": "98bcbed4-0337-4e2b-9b7d-2761ee9b6e83",
+        "name": "Kledung",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+      "name": "Gunung Sumbing",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "98c3245c-db94-467e-b8e0-75ee06b1a0f6",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Banaran",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "9e59cab0-babb-4d71-97ad-216fcd067d1f",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Manggolo",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "9e5daff2-4544-471e-bdb0-b6fae0f2498f",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Butuh",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "9e5db898-bed7-48d2-b145-8dab026529e2",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Mangli Kaliangkrik",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "9e5db50b-fc4e-4aa9-becb-e756a18f1ff1",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Adipuro Kaliangkrik",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "9e65718d-004c-4084-97d2-4b43e0dd62cb",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Gajah Mungkur",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      },
+      {
+        "id": "9b1875d3-27f8-43b4-944a-a71a9f714aec",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Batursari",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      },
+      {
+        "id": "9e5c018f-38ce-4492-9ed9-0cda0a22595a",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Cepit",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "98c32478-0e5a-435c-9e29-899636cf6bee",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Bowongso",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "9e5c0146-e251-44d5-8e80-edd74d027597",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Dukuh Seman",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "98c32447-4581-4e8e-9326-d41a29fa7aac",
+        "mountain_id": "98bcbe6b-4890-4bbf-b5c8-2adb32d8c117",
+        "name": "Garung",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bcc74b-d010-4e4a-a457-97a3d0b82143",
+      "name": "Gunung Ungaran",
+      "is_active": true,
+      "is_available": false
+    },
+    "gates": [
+      {
+        "id": "98c300f7-d627-4c7a-a69b-af56cc434c77",
+        "mountain_id": "98bcc74b-d010-4e4a-a457-97a3d0b82143",
+        "name": "Mawar",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      },
+      {
+        "id": "98c30f32-47d1-4832-8a55-9bbe89e4ee16",
+        "mountain_id": "98bcc74b-d010-4e4a-a457-97a3d0b82143",
+        "name": "Perantunan",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "a2f29231-082b-4713-8b72-0a68b31a06c1",
+      "name": "Gunung Wilis",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "a2f295c3-da24-4f96-80a9-81740be0e20b",
+        "mountain_id": "a2f29231-082b-4713-8b72-0a68b31a06c1",
+        "name": "Jurang Senggani",
+        "is_show_quota": false,
+        "minimum_order_ticket": 2
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "a25f9857-41b0-418a-8c64-daa7c6298a76",
+      "name": "Puncak Bhellis",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "a26112fc-6dfd-4acd-9f92-f4b83e788645",
+        "mountain_id": "a25f9857-41b0-418a-8c64-daa7c6298a76",
+        "name": "Pacet",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "99ff0dae-69d6-42fa-8b91-dbd885d41379",
+      "name": "Puthuk Siwur",
+      "is_active": true,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "99ff0e93-31f3-4dbc-b093-3292dc5779eb",
+        "mountain_id": "99ff0dae-69d6-42fa-8b91-dbd885d41379",
+        "name": "Puthuk Siwur",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "9baa145e-1942-423a-aecb-1ea503f3c316",
+      "name": "Bukit Cendono",
+      "is_active": false,
+      "is_available": false
+    },
+    "gates": []
+  },
+  {
+    "mountain": {
+      "id": "9bb3892b-0f24-46ff-8f02-24050e42096d",
+      "name": "Bukit Semar",
+      "is_active": false,
+      "is_available": false
+    },
+    "gates": []
+  },
+  {
+    "mountain": {
+      "id": "9b8f7530-bd0a-4e90-8e5b-66af79c922bc",
+      "name": "Bukit Watu Jengger",
+      "is_active": false,
+      "is_available": false
+    },
+    "gates": []
+  },
+  {
+    "mountain": {
+      "id": "9ca1621b-a6bc-435d-824f-524688b75e5a",
+      "name": "Gunung Lemongan",
+      "is_active": false,
+      "is_available": false
+    },
+    "gates": [
+      {
+        "id": "9ca16412-69a8-472e-9c71-eeb8436ac8b0",
+        "mountain_id": "9ca1621b-a6bc-435d-824f-524688b75e5a",
+        "name": "Klakah",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bce090-09a7-4d56-a3f2-9540b45da493",
+      "name": "Gunung Pundak",
+      "is_active": false,
+      "is_available": true
+    },
+    "gates": [
+      {
+        "id": "98c30e3b-ef9d-49d6-8b89-8e370cd3f1c2",
+        "mountain_id": "98bce090-09a7-4d56-a3f2-9540b45da493",
+        "name": "Pacet",
+        "is_show_quota": true,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "98bce980-ef3f-4273-91e2-1b25ed574439",
+      "name": "Gunung Raung",
+      "is_active": false,
+      "is_available": false
+    },
+    "gates": [
+      {
+        "id": "98c30fa8-635b-4d86-a77d-9d55a686b6f7",
+        "mountain_id": "98bce980-ef3f-4273-91e2-1b25ed574439",
+        "name": "Kalibaru",
+        "is_show_quota": false,
+        "minimum_order_ticket": 1
+      }
+    ]
+  },
+  {
+    "mountain": {
+      "id": "a31b4eac-9abd-4a58-bcfc-0f81c01daeff",
+      "name": "Gunung Wangi",
+      "is_active": false,
+      "is_available": false
+    },
+    "gates": [
+      {
+        "id": "a31b511a-b0a1-427a-9942-79bca08075b7",
+        "mountain_id": "a31b4eac-9abd-4a58-bcfc-0f81c01daeff",
+        "name": "Batu",
+        "is_show_quota": true,
+        "minimum_order_ticket": 1
+      }
+    ]
+  }
+]

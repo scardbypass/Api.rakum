@@ -258,3 +258,27 @@ Example normalized Vista response (excerpt; full response includes every day in 
 
 Values are illustrative based on the observed feed, not a live availability guarantee.
 `quota_basis=departure_date` means only departure-day availability is reported, regardless of the configured counter duration. It must not be treated as proof of availability for an entire multi-day itinerary. `bookable` denotes the local quota/minimum check, not booking confirmation. Missing days may become available in subsequent feed refreshes.
+
+## V15: katalog Tiket Pendakian lengkap dan urutan destinasi
+
+Apply `migrations/015-destination-order.sql` before restarting the new backend (also included in fresh schema).
+After source permission is granted, apply `migrations/016-tiket-pendakian-full.sql`. It contains the public ticket catalog snapshot retrieved on 2026-12-30: 31 destinations, 49 routes, four routes flagged as publishing quotas (two belong to active destinations). It inserts missing records only, preserves local IDs, custom configurations, user data and existing ordering. Existing Buthak from migration 014 may have minimum booking 1; the source metadata reported 2, so check the existing counter manually. New records use the reported minimum. No personal data, ticket price or quota history is imported. The provider's public booking list may change; this is not automatic synchronization.
+
+`quota_enabled` (boolean on admin counters; defaults true): false means no source request is made. The calendar returns unknown dates (past dates remain past), null quota and false bookable, plus `source_note`. A destination disabled in the source snapshot is inserted inactive; admin can review it. Source `is_available` is not used as a date-level closure flag.
+
+### Reorder destinations (admin only)
+`POST /api/v1/admin/destination-order`
+
+Authorization: Bearer admin JWT (not a developer API key). Body:
+
+```json
+{"id": 5, "position": 1}
+```
+
+Position is one-based in the full admin catalog, including inactive destinations. The server updates all positions transactionally and writes an audit log. Example response:
+
+```json
+{"ok":true,"order":[5,1,2,3,4]}
+```
+
+The public destination list and admin list use `sort_order,id`; inactive destinations are filtered from the public list. New destinations append at the end until explicitly moved. Use Admin → Katalog → Destinasi → Atur urutan, choose a position or use the top/up/down buttons. The order is shared across users.

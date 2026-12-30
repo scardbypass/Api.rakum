@@ -19,3 +19,11 @@ test('past dates and empty valid feed',async()=>{
  assert.deepEqual(await probe(config,{...loc,start:'2027-01-01'},async()=>fixture),{status:'available',quota:805});
  assert.equal(configOf({adapter:'tiket',base:'https://example.com'}).base,'https://api.tiketpendakian.com');
 });
+import {readFileSync} from 'node:fs';
+test('catalog snapshot includes all returned mountains and gates and preserves source flags',()=>{
+ const items=JSON.parse(readFileSync(new URL('./tiket-catalog.json',import.meta.url)));
+ assert.equal(items.length,31);assert.equal(items.flatMap(x=>x.gates).length,49);
+ assert.equal(items.flatMap(x=>x.gates).filter(x=>x.is_show_quota).length,4);
+ assert.equal(new Set(items.map(x=>x.mountain.id)).size,31);
+ for(const x of items)for(const g of x.gates)assert.equal(g.mountain_id,x.mountain.id);
+});

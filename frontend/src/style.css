@@ -104,3 +104,6 @@
 .admin-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .admin-tabs button{min-width:0;font-size:12px;padding:10px 3px}
 @media(max-width:355px){.admin-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.destination-order-actions{display:flex;align-items:center;gap:5px;flex-shrink:0}.destination-order-actions select{width:56px;min-width:0;padding:7px 4px;font-size:13px}.destination-order-actions button{display:grid;place-items:center;padding:8px;min-width:32px;min-height:34px}.destination-order-actions button:disabled{opacity:.35}.catalog-panel .section-title .row button{display:flex;align-items:center;gap:5px}
+@media(max-width:390px){.destination-order-actions{gap:3px}.destination-order-actions select{width:48px}.destination-order-actions button{padding:6px;min-width:27px}}
