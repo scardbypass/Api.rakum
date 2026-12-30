@@ -1,21 +1,34 @@
 import React,{useEffect,useRef,useState} from 'react';
 import QRCode from 'qrcode';
+import {Clock3} from 'lucide-react';
+import {remainingSeconds,clockLabel} from './payment-clock.js';
 const rupiah=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 const status={pending:'Menunggu pembayaran',paid:'Lunas',failed:'Gagal',expired:'Kedaluwarsa',cancelled:'Dibatalkan',refunded:'Refund'};
 const date=v=>v?new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}):'—';
 function Alert({error}){return error?<p role="alert" className="notice">{error}</p>:null}
 function Payment({order,onCheck,onResume,busy,enabled}){
-  const [qr,Q]=useState('');
+  const [qr,Q]=useState(''),[now,Now]=useState(Date.now);
+  const clock=useRef({server:null,offset:0});
+  if(clock.current.server!==order.server_time){const server=Date.parse(order.server_time);clock.current={server:order.server_time,offset:Number.isFinite(server)?server-Date.now():0}}
+  const remaining=remainingSeconds(order.expires_at,now+clock.current.offset),elapsed=remaining===0;
+  useEffect(()=>{Now(Date.now());if(order.status!=='pending'||!order.expires_at)return;const timer=setInterval(()=>Now(Date.now()),1000);return()=>clearInterval(timer)},[order.id,order.status,order.expires_at,order.server_time]);
   useEffect(()=>{let alive=true;Q('');if(order.qris_payload)QRCode.toDataURL(order.qris_payload,{width:300,margin:3}).then(url=>{if(alive)Q(url)}).catch(()=>{});return()=>{alive=false}},[order.qris_payload]);
   return <section className="glass card payment-card">
     <div className="row between"><h2>Detail pembayaran</h2><span className={'status-pill '+(order.status==='paid'?'available':order.status==='pending'?'limited':'closed')}>{status[order.status]}</span></div>
     <p className="muted">{order.days} hari · BayarGo QRIS</p>
     <strong className="payment-total">{rupiah(order.total_amount??order.amount)}</strong>
     {order.total_amount!=null&&order.total_amount!==order.amount&&<p className="muted">Harga paket {rupiah(order.amount)} · selisih pembayaran {rupiah(order.total_amount-order.amount)}</p>}
-    {order.status==='pending'&&<><div className="payment-qr">{(qr||order.qris_image_url)&&<img src={qr||order.qris_image_url} alt="Kode QRIS pembayaran" referrerPolicy="no-referrer"/>}</div>
-    {order.payment_url&&<a className="primary pay-link" href={order.payment_url} target="_blank" rel="noopener noreferrer">Buka halaman pembayaran ↗</a>}
+    {order.status==='pending'&&<>
+    {order.expires_at&&remaining!==null?<div className={'payment-countdown '+(elapsed||remaining<=60?'urgent':'')}>
+      <span><Clock3 size={18}/> {elapsed?'Batas pembayaran terlewati':'Selesaikan pembayaran dalam'}</span>
+      <strong>{clockLabel(remaining)}</strong><small>Batas: {date(order.expires_at)} WIB</small>
+      {elapsed&&<p role="status">Sedang menunggu konfirmasi status BayarGo. Jangan bayar QR lama atau membuat pesanan baru sebelum status dipastikan.</p>}
+    </div>:<p className="muted">Batas waktu pembayaran belum diterima dari BayarGo.</p>}
+    {!elapsed&&<><div className="payment-qr">{(qr||order.qris_image_url)&&<img src={qr||order.qris_image_url} alt="Kode QRIS pembayaran" referrerPolicy="no-referrer"/>}</div>
+    {order.payment_url&&<a className="primary pay-link" href={order.payment_url} target="_blank" rel="noopener noreferrer">Buka halaman pembayaran ↗</a>}</>}
     {!order.provider_id?<><p className="muted">ID pembayaran belum diterima. Lanjutkan pesanan yang sama, jangan membuat pembayaran baru. Jika lebih dari 15 menit, hubungi admin.</p><button className="primary" disabled={busy||!enabled} onClick={onResume}>Lanjutkan pembayaran</button></>:<button className="secondary" disabled={busy} onClick={onCheck}>{busy?'Memeriksa…':'Cek status pembayaran'}</button>}
     <small>Lisensi bertambah setelah pembayaran dikonfirmasi oleh BayarGo.</small></>}
+    {order.status==='expired'&&<><p className="muted">BayarGo menyatakan pembayaran kedaluwarsa. Jika belum membayar, pilih paket lagi untuk membuat QRIS baru. Jika sudah membayar, cek status terlebih dahulu.</p>{order.provider_id&&<button className="secondary" disabled={busy} onClick={onCheck}>Cek ulang status</button>}</>}
     {order.status==='paid'&&<p className="payment-success">Pembayaran berhasil. Masa aktif bertambah {order.days} hari.</p>}
     <small className="muted">ID: {order.id}</small>
   </section>
@@ -50,7 +63,7 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
     {!plans.length&&<p className="empty-state">Belum ada paket yang tersedia.</p>}</>}
     {selected&&<Payment order={selected} busy={busy} enabled={enabled} onCheck={()=>task(()=>check(selected))} onResume={()=>task(()=>create(selected.plan_id,selected.id))}/>}
     <div className="section-title"><h2>Riwayat pembayaran</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{await load();await refreshProfile()})}>Refresh</button></div>
-    <section className="glass card order-list">{orders.length?orders.map(o=><button className="order-row" key={o.id} onClick={()=>S(o)}><span><b>{o.days} hari · {rupiah(o.total_amount??o.amount)}</b><small>{date(o.created_at)}</small></span><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{status[o.status]}</span></button>):<p className="muted">Belum ada transaksi.</p>}</section>
+    <section className="glass card order-list">{orders.length?orders.map(o=><button className="order-row" key={o.id} onClick={()=>S(o)}><span><b>{o.days} hari · {rupiah(o.total_amount??o.amount)}</b><small>{date(o.created_at)}</small>{o.expires_at&&<small>Batas: {date(o.expires_at)} WIB</small>}</span><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{status[o.status]}</span></button>):<p className="muted">Belum ada transaksi.</p>}</section>
   </>
 }
 export function AdminLicenses({api}){
@@ -63,5 +76,5 @@ export function AdminLicenses({api}){
     <p className="muted">Hanya paket aktif yang terlihat oleh pengguna. Nonaktifkan paket untuk menyembunyikannya tanpa menghapus riwayat.</p>
     {plans.map(p=><div className="plan-admin-row" key={p.id}><span><b>{p.days} hari</b><small>{rupiah(p.price)}</small></span><label className="plan-switch"><input type="checkbox" checked={!!p.active} disabled={busy} onChange={e=>task(()=>api('admin/plans/'+p.id,{days:p.days,price:p.price,active:e.target.checked},'PATCH'))}/><span>{p.active?'Aktif':'Nonaktif'}</span></label><button className="secondary" disabled={busy} onClick={()=>S({...p})}>Edit</button></div>)}
     {edit&&<form className="plan-form" onSubmit={save}><h2>{edit.id?'Edit paket':'Paket baru'}</h2><label>Durasi (hari)<input type="number" required min="1" max="3650" value={edit.days} onChange={e=>S({...edit,days:e.target.value})}/></label><label>Harga (Rp)<input type="number" required min="1" max="100000000" value={edit.price} onChange={e=>S({...edit,price:e.target.value})}/></label><label className="plan-switch"><input type="checkbox" checked={!!edit.active} onChange={e=>S({...edit,active:e.target.checked})}/> Tampilkan kepada pengguna</label><div className="row"><button className="primary" disabled={busy}>Simpan</button><button type="button" className="secondary" onClick={()=>S(null)}>Batal</button></div></form>}
-    </section><section className="glass card"><div className="section-title"><h2>Transaksi lisensi</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{})}>Refresh</button></div>{orders.length?orders.map(o=><div className="order-row" key={o.id}><span><b>{o.name} · {o.days} hari</b><small>{rupiah(o.total_amount??o.amount)} · {date(o.created_at)}</small><small>{o.provider_status==='refunded'?'Refund: perlu peninjauan admin':o.email}</small></span><div className="admin-payment-actions"><span className="status-pill">{status[o.status]}</span>{o.provider_id?<button className="secondary" disabled={busy} onClick={()=>task(()=>api('admin/license/orders/'+o.id+'/check',{}))}>Cek PG</button>:o.status==='pending'&&<button className="secondary" disabled={busy} onClick={()=>{Recover(o);Provider('')}}>Pulihkan</button>}</div></div>):<p className="muted">Belum ada pembayaran.</p>}{recover&&<form className="plan-form" onSubmit={e=>{e.preventDefault();task(async()=>{await api('admin/license/orders/'+recover.id+'/check',{provider_id:provider.trim()});Recover(null);Provider('')})}}><h2>Pulihkan transaksi</h2><p className="muted">Cari merchant reference {recover.id} di dashboard BayarGo. Masukkan ID pembayaran yang sudah ada, tidak membuat transaksi baru.</p><label>ID pembayaran BayarGo<input required value={provider} onChange={e=>Provider(e.target.value)}/></label><button className="primary" disabled={busy}>Verifikasi dan pulihkan</button><button type="button" className="secondary" onClick={()=>Recover(null)}>Batal</button></form>}</section></>
+    </section><section className="glass card"><div className="section-title"><h2>Transaksi lisensi</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{})}>Refresh</button></div>{orders.length?orders.map(o=><div className="order-row" key={o.id}><span><b>{o.name} · {o.days} hari</b><small>{rupiah(o.total_amount??o.amount)} · {date(o.created_at)}</small><small>{o.expires_at?'Batas: '+date(o.expires_at)+' WIB':'Batas pembayaran belum diketahui'}</small><small>{o.provider_status==='refunded'?'Refund: perlu peninjauan admin':o.email}</small></span><div className="admin-payment-actions"><span className="status-pill">{status[o.status]}</span>{o.provider_id?<button className="secondary" disabled={busy} onClick={()=>task(()=>api('admin/license/orders/'+o.id+'/check',{}))}>Cek PG</button>:o.status==='pending'&&<button className="secondary" disabled={busy} onClick={()=>{Recover(o);Provider('')}}>Pulihkan</button>}</div></div>):<p className="muted">Belum ada pembayaran.</p>}{recover&&<form className="plan-form" onSubmit={e=>{e.preventDefault();task(async()=>{await api('admin/license/orders/'+recover.id+'/check',{provider_id:provider.trim()});Recover(null);Provider('')})}}><h2>Pulihkan transaksi</h2><p className="muted">Cari merchant reference {recover.id} di dashboard BayarGo. Masukkan ID pembayaran yang sudah ada, tidak membuat transaksi baru.</p><label>ID pembayaran BayarGo<input required value={provider} onChange={e=>Provider(e.target.value)}/></label><button className="primary" disabled={busy}>Verifikasi dan pulihkan</button><button type="button" className="secondary" onClick={()=>Recover(null)}>Batal</button></form>}</section></>
 }
