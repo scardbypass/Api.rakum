@@ -20,12 +20,12 @@ function errorDetails(error){
 export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,listRoutes,getQuota,paid,loadBaileys=()=>import('@whiskeysockets/baileys'),authDir=resolve('.vista-wa'),connectDeadline=45000}){
  const dir=authDir;
  let sock=null,generation=0,timer=null,watchdog=null,state='offline',qr=null,code=null,actual=null,lastError=null,settings=null,attempts=0,registered=false,chain=Promise.resolve(),pairRequested=false,writes=Promise.resolve();
- let mode='qr',phase='offline',diagnostic=null,qrReady=false;
+ let mode='qr',phase='offline',diagnostic=null,qrReady=false,protocolVersion=null;
  const contexts=new Map(),last=new Map(),seen=new Map();let working=0;
  function serial(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p}
  async function load(){try{[settings]=await rows('SELECT enabled,phone FROM bot_settings WHERE id=1');if(!settings)throw Error()}catch{throw fail(503,'Migrasi 022-whatsapp-bot.sql belum dijalankan')}return settings}
- function snapshot(){return {enabled:!!settings?.enabled,phone:settings?.phone||null,actual_phone:actual,state,mode,phase,qr,pairing_code:code,registered,error:lastError,diagnostic}}
- function stop(){generation++;clearTimeout(timer);clearTimeout(watchdog);timer=null;watchdog=null;const old=sock;sock=null;qr=null;code=null;actual=null;pairRequested=false;qrReady=false;try{old?.end(new Error('Sesi dihentikan'))}catch{}}
+ function snapshot(){return {enabled:!!settings?.enabled,phone:settings?.phone||null,actual_phone:actual,state,mode,phase,qr,pairing_code:code,registered,error:lastError,diagnostic,protocol_version:protocolVersion}}
+ function stop(){generation++;clearTimeout(timer);clearTimeout(watchdog);timer=null;watchdog=null;const old=sock;sock=null;qr=null;code=null;actual=null;pairRequested=false;qrReady=false;try{Promise.resolve(old?.end(new Error('Sesi dihentikan'))).catch(()=>{})}catch{}}
  function report(error,stage,message){
   diagnostic={...errorDetails(error),stage};lastError=message;
   app.log?.warn({wa:diagnostic},'Vista WhatsApp connection');
@@ -54,6 +54,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
   stop();await writes.catch(()=>{});mode=selected;state='connecting';phase='opening_socket';lastError=null;diagnostic=null;const gen=generation;
   try{
    const b=await loadBaileys();
+   protocolVersion=b.DEFAULT_CONNECTION_CONFIG?.version?.join('.')||null;
    await mkdir(dir,{recursive:true,mode:0o700});
    const {state:authState,saveCreds}=await b.useMultiFileAuthState(dir);
    registered=!!authState.creds.registered;
@@ -62,7 +63,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
    if(mode==='pair'&&registered){state='error';phase='error';lastError='Sesi sudah terdaftar. Gunakan koneksi ulang atau hapus sesi.';return}
    if(mode==='pair'&&!phone){state='error';phase='error';lastError='Simpan nomor WhatsApp terlebih dahulu.';return}
    // Use the library's supported Web browser preset and its bundled protocol version.
-   const current=make({auth:authState,logger:silent,browser:b.Browsers.macOS('Chrome'),connectTimeoutMs:30000,defaultQueryTimeoutMs:30000,qrTimeout:45000,syncFullHistory:false,markOnlineOnConnect:false,getMessage:async()=>undefined});
+   const current=make({auth:authState,logger:silent,autoConnect:false,reconnect:false,browser:b.Browsers.macOS('Chrome'),connectTimeoutMs:30000,defaultQueryTimeoutMs:30000,qrTimeout:45000,syncFullHistory:false,markOnlineOnConnect:false,getMessage:async()=>undefined});
    sock=current;
    watchdog=setTimeout(()=>{
     if(gen!==generation)return;
@@ -94,7 +95,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
     if(u.connection==='close'){
      const error=u.lastDisconnect?.error,{status,network}=errorDetails(error);
      const stage=phase;stop();
-     const messages={401:'Sesi keluar dari WhatsApp. Hapus sesi jika ingin menautkan ulang.',403:'WhatsApp menolak koneksi. Periksa perangkat dan akun WhatsApp.',405:'WhatsApp menolak protokol koneksi. Versi Baileys mungkin perlu diperbarui.',411:'Sesi perangkat tidak cocok. Tautkan ulang.',440:'Koneksi digantikan oleh proses atau perangkat lain.',500:'Koneksi atau sesi WhatsApp bermasalah.',408:'Koneksi WhatsApp kehabisan waktu.',503:'Layanan WhatsApp sementara tidak tersedia.'};
+     const messages={401:'Sesi keluar dari WhatsApp. Hapus sesi jika ingin menautkan ulang.',403:'WhatsApp menolak koneksi. Periksa perangkat dan akun WhatsApp.',405:'WhatsApp menolak koneksi. Periksa versi protokol dan kondisi penautan; jangan ulangi berkali-kali.',411:'Sesi perangkat tidak cocok. Tautkan ulang.',440:'Koneksi digantikan oleh proses atau perangkat lain.',500:'Koneksi atau sesi WhatsApp bermasalah.',408:'Koneksi WhatsApp kehabisan waktu.',503:'Layanan WhatsApp sementara tidak tersedia.'};
      if(status===515){state='reconnecting';phase='reconnecting';lastError=null;registered=!!authState.creds.registered||registered;mode='qr';retry();return}
      report(error,stage,(network?'Koneksi jaringan gagal ('+network+'). ': '')+(messages[status]||'Koneksi WhatsApp terputus.')+(status?' ('+status+')':''));
      if([401,403,405,411,440,500].includes(status)){state='error';phase='error'}
@@ -105,6 +106,8 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
     if(gen!==generation||state!=='connected'||event.type!=='notify')return;
     for(const msg of event.messages||[])handle(current,msg).catch(()=>{});
    });
+   // Baileys 7.3+: listeners are installed before opening the transport.
+   void current.connect().catch(e=>{if(gen===generation){report(e,phase,'Koneksi WhatsApp gagal dibuka. Periksa diagnostik.');stop();state='error';phase='error'}});
   }catch(e){if(gen===generation){report(e,phase,'Gagal memulai Baileys. Periksa instalasi dan koneksi VPS.');stop();state='error';phase='error'}}
  }
  async function send(socket,jid,text){if(socket===sock&&state==='connected')await socket.sendMessage(jid,{text})}
