@@ -50,3 +50,7 @@ curl -Iv --connect-timeout 10 https://web.whatsapp.com/
 pm2 logs travelslot-api --lines 80 --nostream
 ```
 An HTTP response alone does not prove the WhatsApp WebSocket can authenticate. No firewall inbound port is needed. If WhatsApp rejects the connection (e.g. HTTP 405), check the pinned Baileys release compatibility before upgrading; do not disable TLS validation. Do not share QR or pairing code values.
+
+### Baileys 7.3.1
+
+Pinned dependency upgraded from 7.0.0-rc14 to 7.3.1 (Node >=20). The installed library supplies the WhatsApp Web protocol version. Socket listeners are attached before calling connect(), and Vista remains responsible for reconnecting. Run npm --prefix backend ci after pulling. If 405 persists, inspect safe diagnostics first; if no device has ever been linked and old credentials remain, use Hapus sesi in the admin before linking again. Do not remove a functioning session.
