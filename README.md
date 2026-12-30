@@ -203,3 +203,9 @@ calendar, account, developer docs, license checkout and admin pages share consis
 controls and spacing. Catalog edits use a full-screen mobile sheet (dialog on desktop),
 with compact icon actions and an expandable sync panel. Existing API contracts and
 database schema are unchanged. Build with `npm --prefix frontend run build`.
+
+## Vista Bot — WhatsApp terintegrasi
+
+Bot Baileys 7.0.0-rc14 berjalan di proses backend yang sama. Admin → Pengaturan → Bot WhatsApp: nomor, QR/pairing code, status, reconnect, pause dan hapus sesi. Pengguna → Akun → Vista Bot. Akses kalender mengikuti lisensi, katalog dan cache web.
+
+Upgrade: jalankan migrasi `022-whatsapp-bot.sql` dan instal dependency backend sebelum restart PM2. Lihat [panduan WhatsApp dan kontrak API](docs/WHATSAPP.md). Pengujian lokal: 70 unit test lulus dan build React berhasil; pairing WhatsApp serta database/Redis VPS belum diuji langsung.
