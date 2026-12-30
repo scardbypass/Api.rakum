@@ -381,3 +381,25 @@ yang dikirim klien. Refund tetap memerlukan peninjauan admin. Mode manual tidak
 membuat transaksi PG; ubah tanggal masa aktif pengguna dengan zona WIB.
 Jika kunci terenkripsi tidak terbaca, admin dapat mengganti kunci dengan secret
 merchant yang sama tanpa fallback diam-diam ke merchant lain.
+
+### V21 — Batas waktu pembayaran QRIS
+
+BayarGo mengirim `payment.expires_at` pada respons create dan payment detail,
+lihat [Create Payment](https://docs.bayargo.id/using-platform/create-payment)
+dan [Payment Detail](https://docs.bayargo.id/using-platform/payment-detail).
+Vista menyimpan deadline UTC pada kolom `license_orders.expires_at` (migration 021).
+Respons POST/GET pesanan pengguna menyertakan `expires_at` (ISO UTC atau null)
+dan `server_time` (ISO UTC), untuk countdown yang tidak bergantung sepenuhnya
+pada jam perangkat. Riwayat admin juga menyertakan `expires_at`.
+
+Contoh potongan respon simulasi:
+```json
+{"status":"pending","expires_at":"2026-12-04T10:30:00.000Z","server_time":"2026-12-04T10:15:00.000Z"}
+```
+
+UI menampilkan deadline dalam WIB dan menyembunyikan QR serta tautan pembayaran
+ketika countdown habis. Status tidak berubah akibat timer lokal; verifikasi
+BayarGo tetap berlangsung. Hanya status expired dari provider yang mengizinkan
+pesanan kedaluwarsa dianggap selesai tanpa pembayaran, dan pembeli bisa memilih
+paket baru jika belum membayar. Deadline yang hilang tidak diisi angka perkiraan.
+Pesanan pending lama mendapatkan deadline saat detail berikutnya berhasil dicek.
