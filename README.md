@@ -196,3 +196,10 @@ berjalan. Gunakan prosedur build dan restart V20 seperti biasa.
 - Pembatalan BayarGo GoPay QRIS oleh pemilik atau admin; worker memeriksa deadline dan status provider.
 - Tidak ada migrasi database baru pada V22. Pastikan migrasi V21 payment expiry telah diterapkan.
 - Uji: `node --test backend/test/*.test.js` lalu `npm --prefix frontend run build`.
+
+### V23 — Responsive UI refresh
+A single light/dark design system replaces the accumulated CSS rules. Mobile navigation,
+calendar, account, developer docs, license checkout and admin pages share consistent
+controls and spacing. Catalog edits use a full-screen mobile sheet (dialog on desktop),
+with compact icon actions and an expandable sync panel. Existing API contracts and
+database schema are unchanged. Build with `npm --prefix frontend run build`.
