@@ -333,3 +333,22 @@ Example response fragment, GET /api/v1/quota?counter=LOCAL_ID&month=2027-01:
 Full response also includes source_note and source_url. checked_at is null because no live source was queried. The normal auth and licensing rules apply.
 
 Additional research destinations: Merbabu, Gede Pangrango, Prau Campurejo, Salak, Mutis, Andong (Gearberg), Penanggungan.id, Kerinci, Masurai and Danau Gunung Tujuh. These are informational only. Ayo Ke Taman Nasional loket lookups for TNKS candidates returned HTTP 503 during the check; no IDs, availability or slot counts are fabricated. Gearberg and other source sites have not provided a verified public quota API. Switch an individual destination to a validated API adapter only after verifying the source and obtaining permission. Existing active catalog entries are retained.
+
+### Ayo Taman Nasional — mode UID saja
+
+Konfigurasi destinasi khusus: `{"adapter":"ayo","uid_only":true,"ttl":300}`.
+Tidak perlu slug resmi; slug lokal hanya pengenal katalog. Adapter memakai POST
+`https://api.ayoketamannasional.kehutanan.go.id/transaksi/loket/list`.
+Contoh body yang dikirim adapter (angka kuota tidak dicontohkan sebagai data live):
+
+```json
+{"loket":"019c4fa3-f8a2-7016-8350-26012c9090dd","tglStart":"2027-01-08","tglEnd":"2027-01-09"}
+```
+
+Respons sumber harus sukses dan `data.0.sisa_kuota` angka bulat nonnegatif.
+Endpoint Vista tetap GET /api/v1/quota?counter=ID_INTERNAL&month=2027-01
+(dengan autentikasi sesuai dokumentasi). Respons kalender berisi
+`source_mode: "uid_only"` dan catatan keterbatasan kalender resmi.
+Nol kuota berarti full, bukan bukti penutupan; respons gagal menjadi error,
+bukan full. Loket yang pengecekannya belum aktif mengembalikan unknown.
+Migration 020 mengimpor data yang diberikan pengguna, bukan bukti pengujian live.
