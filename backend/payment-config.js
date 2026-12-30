@@ -30,8 +30,10 @@ export function validatePaymentSettings(body,currentSecret){
   return {mode,phone,secret_key};
 }
 export function resolvePaymentSettings(row){
-  const secret=row?.secret_encrypted?decryptSecret(row.secret_encrypted):process.env.BAYARGO_SECRET_KEY||'';
-  return {mode:row?.mode||(process.env.BAYARGO_ENABLED==='true'&&secret?'bayargo':'off'),secret,phone:row?.manual_phone||null};
+  let secret='',secretError=false;
+  try{secret=row?.secret_encrypted?decryptSecret(row.secret_encrypted):process.env.BAYARGO_SECRET_KEY||''}catch{secretError=true}
+  return {mode:row?.mode||(process.env.BAYARGO_ENABLED==='true'&&secret?'bayargo':'off'),secret,phone:row?.manual_phone||null,secretError};
+
 }
 export function publicPaymentSettings(config){return {mode:config.mode,enabled:config.mode==='bayargo'&&!!config.secret,manual_phone:config.mode==='manual'?config.phone:null}}
-export function adminPaymentSettings(config){return {...publicPaymentSettings(config),manual_phone:config.phone,has_secret:!!config.secret}}
+export function adminPaymentSettings(config){return {...publicPaymentSettings(config),manual_phone:config.phone,has_secret:!!config.secret,...(config.secretError?{secret_error:true}:{})}}

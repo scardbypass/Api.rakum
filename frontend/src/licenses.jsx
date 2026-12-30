@@ -4,7 +4,7 @@ const rupiah=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',m
 const status={pending:'Menunggu pembayaran',paid:'Lunas',failed:'Gagal',expired:'Kedaluwarsa',cancelled:'Dibatalkan',refunded:'Refund'};
 const date=v=>v?new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}):'—';
 function Alert({error}){return error?<p role="alert" className="notice">{error}</p>:null}
-function Payment({order,onCheck,onResume,busy}){
+function Payment({order,onCheck,onResume,busy,enabled}){
   const [qr,Q]=useState('');
   useEffect(()=>{let alive=true;Q('');if(order.qris_payload)QRCode.toDataURL(order.qris_payload,{width:300,margin:3}).then(url=>{if(alive)Q(url)}).catch(()=>{});return()=>{alive=false}},[order.qris_payload]);
   return <section className="glass card payment-card">
@@ -14,41 +14,47 @@ function Payment({order,onCheck,onResume,busy}){
     {order.total_amount!=null&&order.total_amount!==order.amount&&<p className="muted">Harga paket {rupiah(order.amount)} · selisih pembayaran {rupiah(order.total_amount-order.amount)}</p>}
     {order.status==='pending'&&<><div className="payment-qr">{(qr||order.qris_image_url)&&<img src={qr||order.qris_image_url} alt="Kode QRIS pembayaran" referrerPolicy="no-referrer"/>}</div>
     {order.payment_url&&<a className="primary pay-link" href={order.payment_url} target="_blank" rel="noopener noreferrer">Buka halaman pembayaran ↗</a>}
-    {!order.payment_url&&!order.qris_image_url&&!order.qris_payload&&<button className="primary" disabled={busy} onClick={onResume}>Lanjutkan pembayaran</button>}
-    <button className="secondary" disabled={busy} onClick={onCheck}>{busy?'Memeriksa…':'Cek status pembayaran'}</button>
+    {!order.provider_id?<><p className="muted">ID pembayaran belum diterima. Lanjutkan pesanan yang sama, jangan membuat pembayaran baru. Jika lebih dari 15 menit, hubungi admin.</p><button className="primary" disabled={busy||!enabled} onClick={onResume}>Lanjutkan pembayaran</button></>:<button className="secondary" disabled={busy} onClick={onCheck}>{busy?'Memeriksa…':'Cek status pembayaran'}</button>}
     <small>Lisensi bertambah setelah pembayaran dikonfirmasi oleh BayarGo.</small></>}
     {order.status==='paid'&&<p className="payment-success">Pembayaran berhasil. Masa aktif bertambah {order.days} hari.</p>}
     <small className="muted">ID: {order.id}</small>
   </section>
 }
-export function Licenses({api,refreshProfile,daysLeft}){
+export function Licenses({api,refreshProfile,daysLeft,accountId}){
   const [plans,P]=useState([]),[enabled,En]=useState(false),[mode,Mode]=useState('off'),[manualPhone,MP]=useState(null),[orders,O]=useState([]),[selected,S]=useState(null),[error,E]=useState(''),[busy,B]=useState(false),[initial,I]=useState(true);
   const lock=useRef(false);const idRef=useRef(null);
-  async function load(){const [p,o]=await Promise.all([api('plans'),api('license/orders')]);P(p.plans);En(p.enabled);Mode(p.mode|| (p.enabled?'bayargo':'off'));MP(p.manual_phone);O(o);return o}
+  const storageKey='vista_checkout_'+accountId;
+  function remember(value){idRef.current=value;try{if(value)sessionStorage.setItem(storageKey,JSON.stringify(value));else sessionStorage.removeItem(storageKey)}catch{}}
+  function remembered(){if(idRef.current)return idRef.current;try{return JSON.parse(sessionStorage.getItem(storageKey)||'null')}catch{return null}}
+
+  async function load(){const [p,o]=await Promise.all([api('plans'),api('license/orders')]);P(p.plans);En(p.enabled);Mode(p.mode|| (p.enabled?'bayargo':'off'));MP(p.manual_phone);O(o);S(old=>old?(o.find(x=>x.id===old.id)||old):old);const saved=remembered();if(saved){const found=o.find(x=>x.id===saved.id);if(found){S(found);remember(null)}}return o}
   useEffect(()=>{load().catch(e=>E(e.message)).finally(()=>I(false))},[]);
   async function task(fn){if(lock.current)return;lock.current=true;B(true);E('');try{await fn()}catch(e){E(e.message);try{await load()}catch{}}finally{lock.current=false;B(false)}}
-  async function check(order){const result=await api('license/orders/'+order.id+'/check',{});S(result);await load();if(result.status==='paid')await refreshProfile()}
-  useEffect(()=>{if(selected?.status!=='pending'||!selected?.payment_url&&!selected?.qris_image_url&&!selected?.qris_payload)return;const timer=setInterval(()=>{if(!document.hidden)task(()=>check(selected))},15000);return()=>clearInterval(timer)},[selected?.id,selected?.status,selected?.payment_url,selected?.qris_image_url,selected?.qris_payload]);
+  async function check(order){const result=await api('license/orders/'+order.id+'/check',{});S(result);if(result.status==='paid')await refreshProfile();await load()}
+  useEffect(()=>{if(selected?.status!=='pending'||!selected?.provider_id)return;const timer=setInterval(()=>{if(!document.hidden)task(()=>check(selected))},15000);return()=>clearInterval(timer)},[selected?.id,selected?.status,selected?.provider_id]);
   async function create(planId,orderId){
-    const id=orderId||(idRef.current?.plan_id===planId?idRef.current.id:crypto.randomUUID());
-    idRef.current={id,plan_id:planId};
+    const pending=orders.find(o=>o.plan_id===planId&&o.status==='pending');
+    if(!orderId&&pending){S(pending);return}
+    const previous=remembered();
+    const id=orderId||(previous?.plan_id===planId?previous.id:crypto.randomUUID());
+    remember({id,plan_id:planId});
     const result=await api('license/orders',{plan_id:planId,id});
-    idRef.current=null;S(result);await load();if(result.status==='paid')await refreshProfile();
+    remember(null);S(result);await load();if(result.status==='paid')await refreshProfile();
   }
   return <><div className="page-title"><h1>Lisensi Vista API</h1><p>Aktifkan atau perpanjang akses kalender dan API.</p></div>
     <div className="license-card"><small>Masa aktif akun</small><strong>{daysLeft} hari</strong><span>{daysLeft?'Lisensi aktif':'Lisensi belum aktif'}</span></div>
     <Alert error={error}/>{initial?<p className="empty-state">Memuat paket…</p>:<>
     {mode==='manual'?<p className="source-note">Pembayaran manual melalui WhatsApp admin. Masa aktif diperpanjang setelah admin mengonfirmasi pembayaran.</p>:!enabled&&<p className="notice">Pembayaran belum diaktifkan oleh admin.</p>}
     <div className="section-title"><h2>Pilih paket</h2></div>
-    <div className="plan-grid">{plans.map(p=><section key={p.id} className="glass card plan-card"><small>Lisensi Vista API</small><h2>{p.days===30?'1 bulan':p.days===90?'3 bulan':p.days===180?'6 bulan':p.days===365?'1 tahun':p.days+' hari'}</h2><strong>{rupiah(p.price)}</strong><p className="muted">{p.days} hari akses</p>{mode==='manual'&&manualPhone?<a className="primary pay-link" href={'https://wa.me/'+manualPhone+'?text='+encodeURIComponent('Halo Admin Vista API, saya ingin membeli lisensi '+p.days+' hari seharga '+rupiah(p.price)+'. Mohon informasi pembayaran.')} target="_blank" rel="noopener noreferrer">Hubungi admin</a>:<button className="primary" disabled={busy||!enabled} onClick={()=>{if(confirm('Buat pembayaran '+rupiah(p.price)+' untuk '+p.days+' hari?'))task(()=>create(p.id))}}>Beli lisensi</button>}</section>)}</div>
+    <div className="plan-grid">{plans.map(p=><section key={p.id} className="glass card plan-card"><small>Lisensi Vista API</small><h2>{p.days===30?'1 bulan':p.days===90?'3 bulan':p.days===180?'6 bulan':p.days===365?'1 tahun':p.days+' hari'}</h2><strong>{rupiah(p.price)}</strong><p className="muted">{p.days} hari akses</p>{mode==='manual'&&manualPhone?<a className="primary pay-link" href={'https://wa.me/'+manualPhone+'?text='+encodeURIComponent('Halo Admin Vista API, saya ingin membeli lisensi '+p.days+' hari seharga '+rupiah(p.price)+'. Mohon informasi pembayaran.')} target="_blank" rel="noopener noreferrer">Hubungi admin</a>:<button className="primary" disabled={busy||!enabled} onClick={()=>{const pending=orders.find(o=>o.plan_id===p.id&&o.status==='pending');if(pending){S(pending);return}if(confirm('Buat pembayaran '+rupiah(p.price)+' untuk '+p.days+' hari?'))task(()=>create(p.id))}}>{orders.some(o=>o.plan_id===p.id&&o.status==='pending')?'Lihat pembayaran':'Beli lisensi'}</button>}</section>)}</div>
     {!plans.length&&<p className="empty-state">Belum ada paket yang tersedia.</p>}</>}
-    {selected&&<Payment order={selected} busy={busy} onCheck={()=>task(()=>check(selected))} onResume={()=>task(()=>create(selected.plan_id,selected.id))}/>}
+    {selected&&<Payment order={selected} busy={busy} enabled={enabled} onCheck={()=>task(()=>check(selected))} onResume={()=>task(()=>create(selected.plan_id,selected.id))}/>}
     <div className="section-title"><h2>Riwayat pembayaran</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{await load();await refreshProfile()})}>Refresh</button></div>
     <section className="glass card order-list">{orders.length?orders.map(o=><button className="order-row" key={o.id} onClick={()=>S(o)}><span><b>{o.days} hari · {rupiah(o.total_amount??o.amount)}</b><small>{date(o.created_at)}</small></span><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{status[o.status]}</span></button>):<p className="muted">Belum ada transaksi.</p>}</section>
   </>
 }
 export function AdminLicenses({api}){
-  const [plans,P]=useState([]),[orders,O]=useState([]),[edit,S]=useState(null),[error,E]=useState(''),[busy,B]=useState(false);
+  const [plans,P]=useState([]),[orders,O]=useState([]),[edit,S]=useState(null),[recover,Recover]=useState(null),[provider,Provider]=useState(''),[error,E]=useState(''),[busy,B]=useState(false);
   async function load(){const [p,o]=await Promise.all([api('admin/plans'),api('admin/license/orders')]);P(p);O(o)}
   useEffect(()=>{load().catch(e=>E(e.message))},[]);
   async function task(fn){B(true);E('');try{await fn();await load()}catch(e){E(e.message)}finally{B(false)}}
@@ -57,5 +63,5 @@ export function AdminLicenses({api}){
     <p className="muted">Hanya paket aktif yang terlihat oleh pengguna. Nonaktifkan paket untuk menyembunyikannya tanpa menghapus riwayat.</p>
     {plans.map(p=><div className="plan-admin-row" key={p.id}><span><b>{p.days} hari</b><small>{rupiah(p.price)}</small></span><label className="plan-switch"><input type="checkbox" checked={!!p.active} disabled={busy} onChange={e=>task(()=>api('admin/plans/'+p.id,{days:p.days,price:p.price,active:e.target.checked},'PATCH'))}/><span>{p.active?'Aktif':'Nonaktif'}</span></label><button className="secondary" disabled={busy} onClick={()=>S({...p})}>Edit</button></div>)}
     {edit&&<form className="plan-form" onSubmit={save}><h2>{edit.id?'Edit paket':'Paket baru'}</h2><label>Durasi (hari)<input type="number" required min="1" max="3650" value={edit.days} onChange={e=>S({...edit,days:e.target.value})}/></label><label>Harga (Rp)<input type="number" required min="1" max="100000000" value={edit.price} onChange={e=>S({...edit,price:e.target.value})}/></label><label className="plan-switch"><input type="checkbox" checked={!!edit.active} onChange={e=>S({...edit,active:e.target.checked})}/> Tampilkan kepada pengguna</label><div className="row"><button className="primary" disabled={busy}>Simpan</button><button type="button" className="secondary" onClick={()=>S(null)}>Batal</button></div></form>}
-    </section><section className="glass card"><div className="section-title"><h2>Transaksi lisensi</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{})}>Refresh</button></div>{orders.length?orders.map(o=><div className="order-row" key={o.id}><span><b>{o.name} · {o.days} hari</b><small>{rupiah(o.total_amount??o.amount)} · {date(o.created_at)}</small><small>{o.provider_status==='refunded'?'Refund: perlu peninjauan admin':o.email}</small></span><span className="status-pill">{status[o.status]}</span></div>):<p className="muted">Belum ada pembayaran.</p>}</section></>
+    </section><section className="glass card"><div className="section-title"><h2>Transaksi lisensi</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{})}>Refresh</button></div>{orders.length?orders.map(o=><div className="order-row" key={o.id}><span><b>{o.name} · {o.days} hari</b><small>{rupiah(o.total_amount??o.amount)} · {date(o.created_at)}</small><small>{o.provider_status==='refunded'?'Refund: perlu peninjauan admin':o.email}</small></span><div className="admin-payment-actions"><span className="status-pill">{status[o.status]}</span>{o.provider_id?<button className="secondary" disabled={busy} onClick={()=>task(()=>api('admin/license/orders/'+o.id+'/check',{}))}>Cek PG</button>:o.status==='pending'&&<button className="secondary" disabled={busy} onClick={()=>{Recover(o);Provider('')}}>Pulihkan</button>}</div></div>):<p className="muted">Belum ada pembayaran.</p>}{recover&&<form className="plan-form" onSubmit={e=>{e.preventDefault();task(async()=>{await api('admin/license/orders/'+recover.id+'/check',{provider_id:provider.trim()});Recover(null);Provider('')})}}><h2>Pulihkan transaksi</h2><p className="muted">Cari merchant reference {recover.id} di dashboard BayarGo. Masukkan ID pembayaran yang sudah ada, tidak membuat transaksi baru.</p><label>ID pembayaran BayarGo<input required value={provider} onChange={e=>Provider(e.target.value)}/></label><button className="primary" disabled={busy}>Verifikasi dan pulihkan</button><button type="button" className="secondary" onClick={()=>Recover(null)}>Batal</button></form>}</section></>
 }

@@ -352,3 +352,32 @@ Endpoint Vista tetap GET /api/v1/quota?counter=ID_INTERNAL&month=2027-01
 Nol kuota berarti full, bukan bukti penutupan; respons gagal menjadi error,
 bukan full. Loket yang pengecekannya belum aktif mengembalikan unknown.
 Migration 020 mengimpor data yang diberikan pengguna, bukan bukti pengujian live.
+
+## V20 — Visibilitas dan pemulihan pembayaran
+
+Admin: `PATCH /api/v1/admin/catalog/destinations/:id` dengan body
+`{"active":false}` menyembunyikan destinasi dari katalog pengguna, daftar jalur
+dan endpoint kuota; `{"active":true}` menampilkan kembali jika kawasan aktif.
+ID, loket, dan urutan tetap. Sinkronisasi Tiket Pendakian tidak mengubah flag ini.
+
+Pembayaran: `provider_id` sekarang tersedia di riwayat pesanan. Pesanan lama
+yang sudah memiliki ID provider tetap dapat diperiksa ketika pembelian baru off/manual.
+Respons create yang menyatakan paid/settled hanya menyimpan ID provider; aktivasi
+memerlukan hasil GET detail yang cocok. Perpanjangan berada dalam transaksi DB
+bersama update status dan tidak diulang untuk pesanan lunas.
+Jika POST gagal tanpa ID provider, pengguna dapat melanjutkan ID pesanan yang sama
+dalam jendela aplikasi 15 menit (bukan jaminan masa berlaku idempotency dari provider).
+Setelah itu admin harus mencocokkan merchant reference di dashboard merchant.
+Tidak ada retry POST otomatis oleh worker.
+
+| Method | Endpoint | Body |
+|---|---|---|
+| POST | /admin/license/orders/:id/check | {} untuk provider ID yang sudah tercatat |
+| POST | /admin/license/orders/:id/check | {"provider_id":"UUID_PEMBAYARAN"} untuk pemulihan ID hilang |
+
+Keduanya membutuhkan JWT admin. Backend mengambil detail dari BayarGo dan cocokkan
+UUID provider, merchant reference, nominal paket, metode, dan mata uang, bukan status
+yang dikirim klien. Refund tetap memerlukan peninjauan admin. Mode manual tidak
+membuat transaksi PG; ubah tanggal masa aktif pengguna dengan zona WIB.
+Jika kunci terenkripsi tidak terbaca, admin dapat mengganti kunci dengan secret
+merchant yang sama tanpa fallback diam-diam ke merchant lain.
