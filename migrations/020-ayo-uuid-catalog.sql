@@ -1,10 +1,10 @@
 -- User-supplied catalog: 47 UUIDs; do not overwrite existing rows.
 -- Run in one MariaDB session, after schema and prior migrations.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE TEMPORARY TABLE vista_ayo_import (
   name VARCHAR(150), slug VARCHAR(255), via VARCHAR(150),
   uid CHAR(36) PRIMARY KEY, duration INT, min_booking INT, quota_enabled BOOLEAN
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO vista_ayo_import VALUES
 ('Ranu Kumbolo','gunung-semeru-tn-bromo-tengger-semeru','Ranupani','019f26da-0a65-7112-b664-bf42126450c0',2,2,1),
 ('Kawah Ijen','ayo-import-kawah-ijen','Paltuding','019d6b4f-2433-706e-b8be-f49b39fa910a',1,1,1),
@@ -65,6 +65,8 @@ WHERE @cat IS NOT NULL AND NOT EXISTS (SELECT 1 FROM areas WHERE category_id=@ca
 SET @area=(SELECT MIN(id) FROM areas WHERE category_id=@cat AND name='Ayo ke Taman Nasional');
 
 -- Only create a destination when at least one supplied UUID is missing.
+-- Explicit comparison collation also supports older databases using utf8mb4_general_ci.
+-- Existing database columns are not altered.
 INSERT INTO destinations(area_id,name,alias,slug,api_mode,config,active)
 SELECT @area,i.name,i.name,i.slug,'custom',
  CASE WHEN i.slug='gunung-semeru-tn-bromo-tengger-semeru'
@@ -72,8 +74,8 @@ SELECT @area,i.name,i.name,i.slug,'custom',
  ELSE '{"adapter":"ayo","uid_only":true,"ttl":300}' END,1
 FROM vista_ayo_import i
 WHERE @area IS NOT NULL
- AND NOT EXISTS (SELECT 1 FROM counters l WHERE l.uid=i.uid)
- AND NOT EXISTS (SELECT 1 FROM destinations d JOIN areas a ON a.id=d.area_id WHERE a.category_id=@cat AND d.slug=i.slug)
+ AND NOT EXISTS (SELECT 1 FROM counters l WHERE l.uid=i.uid COLLATE utf8mb4_unicode_ci)
+ AND NOT EXISTS (SELECT 1 FROM destinations d JOIN areas a ON a.id=d.area_id WHERE a.category_id=@cat AND d.slug=i.slug COLLATE utf8mb4_unicode_ci)
 GROUP BY i.name,i.slug;
 
 -- Keep existing UUIDs, including disabled ones and all administrator edits.
@@ -83,14 +85,14 @@ SELECT d.id,i.via,i.uid,i.duration,i.min_booking,20,i.quota_enabled,1
 FROM vista_ayo_import i
 JOIN destinations d ON d.id=(
  SELECT MIN(d2.id) FROM destinations d2 JOIN areas a ON a.id=d2.area_id
- WHERE a.category_id=@cat AND d2.slug=i.slug
+ WHERE a.category_id=@cat AND d2.slug=i.slug COLLATE utf8mb4_unicode_ci
  AND (d2.api_mode='inherit' OR JSON_UNQUOTE(JSON_EXTRACT(d2.config,'$.adapter'))='ayo')
 )
-WHERE NOT EXISTS (SELECT 1 FROM counters l WHERE l.uid=i.uid);
+WHERE NOT EXISTS (SELECT 1 FROM counters l WHERE l.uid=i.uid COLLATE utf8mb4_unicode_ci);
 COMMIT;
 
 -- Audit: should report 47 present UUIDs. Existing rows retain previous settings.
 SELECT COUNT(*) AS supplied_uuids,
- SUM(EXISTS(SELECT 1 FROM counters l WHERE l.uid=i.uid)) AS present_uuids
+ SUM(EXISTS(SELECT 1 FROM counters l WHERE l.uid=i.uid COLLATE utf8mb4_unicode_ci)) AS present_uuids
 FROM vista_ayo_import i;
 DROP TEMPORARY TABLE vista_ayo_import;
