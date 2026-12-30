@@ -23,11 +23,12 @@ export function nextStatus(status) {
 export function safeHttps(value) {
   try { const u = new URL(value); return u.protocol==='https:'&&!u.username&&!u.password ? u.href : null; } catch {return null}
 }
-export async function gatewayRequest(path,{method='GET',body,key,fetcher=fetch}={}) {
-  if (!gatewayEnabled()) throw fail(503,'Pembayaran BayarGo belum diaktifkan');
+export async function gatewayRequest(path,{method='GET',body,key,secret,fetcher=fetch}={}) {
+  const credential=secret===undefined?(gatewayEnabled()?process.env.BAYARGO_SECRET_KEY:''):secret;
+  if (!credential) throw fail(503,'Pembayaran BayarGo belum diaktifkan');
   let response;
   try {
-    response=await fetcher(BASE+path,{method,headers:{Authorization:'Bearer '+process.env.BAYARGO_SECRET_KEY,...(body?{'Content-Type':'application/json','Idempotency-Key':key}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});
+    response=await fetcher(BASE+path,{method,headers:{Authorization:'Bearer '+credential,...(body?{'Content-Type':'application/json','Idempotency-Key':key}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});
     if (!response.ok) throw Error('Gateway '+response.status);
     const result=await response.json();
     if (!result?.payment) throw Error('Invalid response');

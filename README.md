@@ -119,3 +119,26 @@ pm2 save
 
 ## V12 — Vista API branding
 The user navigation now has four tabs: Beranda, Kalender, API, Akun. License purchase and history remain available through the header's expiry indicator and the Account page. New mountain/API logo is bundled locally, with 192px and 512px PNG app icons. The database, old session storage key and backend API paths are unchanged.
+
+## V13 — Source form and payment settings
+
+Existing server upgrade:
+```bash
+cd ~/travelslot
+(umask 077; mariadb-dump travelslot > ~/travelslot-backup-v12.sql)
+git pull --ff-only origin main
+mariadb travelslot < migrations/011-trial-settings.sql
+mariadb travelslot < migrations/013-payment-settings.sql
+npm --prefix backend install
+npm --prefix frontend ci
+(umask 022; npm --prefix frontend run build)
+find frontend/dist -type d -exec chmod 755 {} +
+find frontend/dist -type f -exec chmod 644 {} +
+pm2 restart travelslot-api --update-env
+pm2 save
+```
+Use the Admin → Pengaturan tab: Trial 7 hari plus a single payment mode (BayarGo QRIS, manual WhatsApp, off). The new table does not overwrite existing .env payment configuration. Secret keys entered in admin are encrypted at rest; do not change the encryption seed or merchant without planning for pending orders. Do not put secrets in chat or in source configs. Manual purchase is only a contact link; admin must manually adjust expiry.
+
+Source configuration has form fields with optional advanced JSON. The HTML adapter reads one static numeric value from an authorized site; it is not a universal browser scraper. New hosts still need VPS-side SOURCE_HOSTS approval and a backend restart. Existing sources and data remain intact. Source validation uses an HTTPS origin (no base path; put path in endpoint).
+
+Tests use mocked gateway and local HTML fixtures, not live sources or payments.

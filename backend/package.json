@@ -1,1 +1,1 @@
-{"type":"module","scripts":{"start":"node --env-file=.env server.js","admin":"node --env-file=.env admin.js"},"dependencies":{"fastify":"^5.0.0","@fastify/jwt":"^9.0.0","@fastify/rate-limit":"^10.0.0","mysql2":"^3.0.0","redis":"^4.7.0","argon2":"^0.41.0"}}
+{"type":"module","scripts":{"start":"node --env-file=.env server.js","admin":"node --env-file=.env admin.js"},"dependencies":{"@fastify/jwt":"^9.0.0","@fastify/rate-limit":"^10.0.0","argon2":"^0.41.0","cheerio":"1.1.2","fastify":"^5.0.0","mysql2":"^3.0.0","redis":"^4.7.0","undici":"7.30.5"}}

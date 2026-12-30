@@ -186,3 +186,43 @@ Example admin create destination body:
 {"name":"Ranu Kumbolo","category_id":1,"alias":"rakum semeru","slug":"gunung-semeru-tn-bromo-tengger-semeru","api_mode":"inherit","config":null,"active":true}
 ```
 Old area endpoints remain for compatibility. Deleting a category with any destination returns HTTP 409; when an administrator explicitly deletes an empty category, unused legacy areas are removed together with it. Other destination data is preserved.
+
+## V13 — Sumber data fleksibel dan pengaturan pembayaran
+
+### Config sumber (admin)
+
+`GET /admin/source-info` (admin JWT) returns `{"enabled":true,"hosts":["api.ayoketamannasional.kehutanan.go.id"]}`.
+
+Use the form under Admin → Katalog → Kawasan or a custom Destinasi. Inherited destinations use the Kawasan config only. New config presets default to 300-second shared cache. Existing cache values are unchanged.
+
+Example for a permitted public JSON API:
+```json
+{"adapter":"custom","base":"https://example.com","quota":"/api/quota?date={start}&route={uid}","method":"GET","quotaPath":"data.remaining","ttl":300}
+```
+Expected JSON response: `{"data":{"remaining":25}}`. A POST source can supply a JSON `payload` with documented placeholders and optional boolean `successPath`.
+
+Example for a permitted public static HTML page:
+```json
+{"adapter":"html","base":"https://example.com","quota":"/booking?date={start}","method":"GET","selector":"#remaining","ttl":300}
+```
+Expected static HTML: `<span id="remaining">25</span>`. Optional `attribute` reads a value such as `data-quota` instead of text. A selector must match exactly one element containing a nonnegative integer. Missing, nonnumeric, or ambiguous results are errors, not full quota. No browser, script execution, credential bypass, CAPTCHA bypass, or automatic discovery. JavaScript-rendered sources need an authorized JSON API or a separately designed adapter.
+
+Only explicitly approved HTTPS origins in `SOURCE_HOSTS` are callable. Example placeholder: `SOURCE_HOSTS=api.ayoketamannasional.kehutanan.go.id,api.example.com` (replace with authorized hostname; do not add unapproved sources). IP literals, non-public DNS addresses, cross-origin redirects, and responses larger than 2 MiB are rejected. Requests remain rate-limited. HTML adapter only handles a single numeric quota, not site-specific closure rules; custom date rules require additional implementation.
+
+### Checkout settings
+
+| Method | Path | Description |
+|---|---|---|
+| GET | /admin/payment-settings | Admin-only mode, contact and has_secret; never returns key |
+| PATCH | /admin/payment-settings | Admin-only; mode off/bayargo/manual, manual_phone, optional secret_key |
+| GET | /plans | Active plans, mode, enabled and manual_phone only when manual |
+
+Example response (no secret):
+```json
+{"mode":"manual","enabled":false,"manual_phone":"6281234567890","has_secret":true}
+```
+Example PATCH (switch to manual):
+```json
+{"mode":"manual","manual_phone":"6281234567890"}
+```
+For BayarGo include `secret_key` only when setting/replacing the secret. Key is encrypted with AES-256-GCM; seed is `PAYMENT_SETTINGS_KEY` or existing `JWT_SECRET`. Keep this seed stable and securely backed up; changing it prevents decrypting stored keys. The environment-based gateway remains the fallback until admin saves a mode. The saved mode overrides `BAYARGO_ENABLED`. Existing pending payments with provider IDs continue verification using the saved/legacy credential even when new checkout is off or manual. Key changes must use the same merchant to keep prior payments verifiable. Manual mode links to WhatsApp; no payment order is created and admin must confirm then extend the user's expiry manually.

@@ -1,0 +1,37 @@
+import {createHash,createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
+const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
+function encryptionKey(){
+  const seed=process.env.PAYMENT_SETTINGS_KEY||process.env.JWT_SECRET;
+  if(!seed||seed.length<32)throw fail(503,'Kunci enkripsi pembayaran belum dikonfigurasi');
+  return createHash('sha256').update('vista-payment-v1\0'+seed).digest();
+}
+export function encryptSecret(secret){
+  const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',encryptionKey(),iv);
+  const body=Buffer.concat([cipher.update(secret,'utf8'),cipher.final()]);
+  return [iv,cipher.getAuthTag(),body].map(b=>b.toString('base64url')).join('.');
+}
+export function decryptSecret(encrypted){
+  try{const [iv,tag,body]=encrypted.split('.').map(s=>Buffer.from(s,'base64url'));const d=createDecipheriv('aes-256-gcm',encryptionKey(),iv);d.setAuthTag(tag);return Buffer.concat([d.update(body),d.final()]).toString('utf8')}catch{throw fail(503,'Kunci pembayaran tidak dapat dibaca. Periksa kunci enkripsi server.')}
+}
+export function normalizeManualPhone(value){
+  if(value==null||value==='')return null;
+  if(typeof value!=='string'||value.length>32||!/^\+?[\d\s()-]+$/.test(value))throw fail(400,'Nomor WhatsApp admin tidak valid');
+  let n=value.replace(/\D/g,'');if(n.startsWith('0'))n='62'+n.slice(1);
+  if(!/^[1-9]\d{7,14}$/.test(n))throw fail(400,'Gunakan nomor WhatsApp dengan kode negara');
+  return n;
+}
+export function validatePaymentSettings(body,currentSecret){
+  const {mode,secret_key,manual_phone}=body||{};
+  if(!['off','bayargo','manual'].includes(mode))throw fail(400,'Metode pembayaran tidak valid');
+  if(secret_key!==undefined&&(typeof secret_key!=='string'||!/^sk_\S{5,500}$/.test(secret_key)))throw fail(400,'Secret Key BayarGo tidak valid');
+  const phone=normalizeManualPhone(manual_phone);
+  if(mode==='bayargo'&&!secret_key&&!currentSecret)throw fail(400,'Isi Secret Key BayarGo dahulu');
+  if(mode==='manual'&&!phone)throw fail(400,'Isi nomor WhatsApp admin dahulu');
+  return {mode,phone,secret_key};
+}
+export function resolvePaymentSettings(row){
+  const secret=row?.secret_encrypted?decryptSecret(row.secret_encrypted):process.env.BAYARGO_SECRET_KEY||'';
+  return {mode:row?.mode||(process.env.BAYARGO_ENABLED==='true'&&secret?'bayargo':'off'),secret,phone:row?.manual_phone||null};
+}
+export function publicPaymentSettings(config){return {mode:config.mode,enabled:config.mode==='bayargo'&&!!config.secret,manual_phone:config.mode==='manual'?config.phone:null}}
+export function adminPaymentSettings(config){return {...publicPaymentSettings(config),manual_phone:config.phone,has_secret:!!config.secret}}

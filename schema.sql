@@ -42,3 +42,11 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 INSERT IGNORE INTO app_settings(name,enabled) VALUES ('trial_enabled',FALSE);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS trial_granted_at DATETIME NULL;
+-- No row is inserted: existing BayarGo environment settings remain effective until admin saves.
+CREATE TABLE IF NOT EXISTS payment_settings (
+  id TINYINT PRIMARY KEY,
+  mode ENUM('off','bayargo','manual') NOT NULL DEFAULT 'off',
+  secret_encrypted TEXT NULL,
+  manual_phone VARCHAR(20) NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
