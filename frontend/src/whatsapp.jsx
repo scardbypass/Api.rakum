@@ -23,6 +23,7 @@ export function BotSettings({api}){
  const waitingText={opening_socket:'Membuka koneksi ke WhatsApp…',waiting_qr:'Menunggu QR asli dari WhatsApp…',requesting_code:'Meminta kode penautan WhatsApp…',authenticating:'Menyelesaikan penautan perangkat…',reconnecting:'Menyambungkan ulang…'};
  return <section className="glass card settings-card wa-card"><div className="row between"><div className="row"><span className="wa-icon"><MessageCircle size={22}/></span><div><h2>Bot WhatsApp</h2><small>Satu sesi Vista API</small></div></div><span className={'wa-status '+(status?.state==='connected'?'online':'')}>{labels[status?.state]||'Memuat'}</span></div>
  {error&&<p className="notice" role="alert">{error}</p>}{status?.error&&<p className="notice" role="alert">{status.error}</p>}
+ {status?.protocol_version&&<small className="muted">Protokol WhatsApp: {status.protocol_version}</small>}
  {status?.diagnostic&&<small className="muted">Diagnostik: {status.diagnostic.stage}{status.diagnostic.status?' · '+status.diagnostic.status:''}{status.diagnostic.network?' · '+status.diagnostic.network:''}</small>}
  <label>Nomor bot<input type="tel" value={phone} onChange={e=>P(e.target.value)} placeholder="6281234567890" maxLength={24}/></label><small>Gunakan nomor internasional. Ganti nomor terhubung dengan menghapus sesi terlebih dahulu.</small>
  <button className="secondary" disabled={busy||!status} onClick={()=>action('save')}>Simpan nomor</button>
