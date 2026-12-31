@@ -470,3 +470,9 @@ HTTP 409 dari BayarGo diteruskan sebagai HTTP 409 Vista dengan pesan aman; janga
 #### Batas checkout lokal 20 menit
 
 `checkout_expires_at` (UTC) pada respons invoice adalah batas checkout Vista saat tidak terdapat ID/status provider, QR, tautan pembayaran atau paid_at. Tidak menggantikan `expires_at` dari BayarGo. Setelah 20 menit, worker lokal setiap 30 detik dan pembacaan riwayat menutup invoice tanpa bukti pembayaran sebagai `expired`; status provider tetap null. Checkout tidak mengunci pembelian paket baru, dan invoice lama tetap tersedia untuk pemulihan ID PG/rekonsiliasi atau arsip admin. Status pembayaran provider yang sudah terhubung tetap menggunakan konfirmasi BayarGo. Jika invoice lama pernah dibayar, hubungi admin sebelum membeli lagi. Tidak ada pembayaran atau refund otomatis dari proses expiry lokal.
+
+### Visibilitas katalog publik Tiket Pendakian
+
+Untuk adapter efektif `tiket` (konfigurasi kawasan atau custom destinasi), daftar destinasi publik hanya memuat destinasi aktif dengan setidaknya satu loket aktif yang `quota_enabled=true` (sumber mempublikasikan kuota). Daftar loket dan bot WhatsApp mengecualikan loket Tiket yang tidak mempublikasikan kuota. Permintaan langsung `GET /quota?counter=...` untuk loket tersembunyi mengembalikan HTTP 404 tanpa mengakses sumber. Adapter lain tidak berubah.
+
+Katalog admin tetap memuat semua data; respons destinasi dan loket menambahkan `public_visible` dan `quota_hidden` (0/1). Sinkronisasi sumber dapat mengubah `quota_enabled` sehingga jalur muncul kembali otomatis, tetapi tidak mengubah flag aktif pilihan admin. Jalur yang memiliki angka kuota tetap ditampilkan saat kuota penuh/ditutup. Tidak ada data yang dihapus.
