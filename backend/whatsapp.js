@@ -1,7 +1,7 @@
 import {randomBytes,createHash} from 'node:crypto';
 import {mkdir,rm} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {resolveCommand,formatCalendar,formatMenu,formatChecking,checkQuotaWithProgress} from './whatsapp-commands.js';
+import {resolveCommand,formatCalendar} from './whatsapp-commands.js';
 import {calendarImageMessage} from './whatsapp-calendar.js';
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const sha=s=>createHash('sha256').update(s).digest('hex');
@@ -140,7 +140,8 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
    const destinations=await listDestinations(),routes=await listRoutes(),result=resolveCommand(text,destinations,routes,contexts.get(sender));
    if(result.kind==='menu'){
     contexts.delete(sender);
-    return send(socket,reply,formatMenu(account,destinations));
+    const days=account.role==='admin'?'Admin':Math.max(0,Math.ceil((new Date(account.expires_at)-Date.now())/86400000))+' hari';
+    return send(socket,reply,['*VISTA API*','Nama OT: '+account.name,'Masa aktif: '+days,'','*Daftar destinasi*',...destinations.slice(0,180).map((d,i)=>String(i+1).padStart(2,'0')+'. '+d.name),'','Ketik nama atau nomor destinasi.','Contoh: rakum / rakum 3'].join('\n'));
    }
    if(result.kind==='routes'){
     contexts.set(sender,{id:result.destination.id,month:result.month,time:now});
@@ -148,7 +149,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
    }
    if(result.kind==='ambiguous')return send(socket,reply,'Pilih nama lengkap:\n'+result.choices.join('\n'));
    if(result.kind==='quota'){
-    let data;try{data=await checkQuotaWithProgress(()=>send(socket,reply,formatChecking(result.route,result.month)),()=>getQuota(result.route.id,result.month))}catch{return send(socket,reply,'Kalender belum dapat dimuat. Coba lagi beberapa saat.')}
+    let data;try{data=await getQuota(result.route.id,result.month)}catch{return send(socket,reply,'Kalender belum dapat dimuat. Coba lagi beberapa saat.')}
     let payload;try{payload=await calendarImageMessage(result.route,result.month,data,account.name)}catch{app.log?.warn({stage:'calendar_png'},'Vista WhatsApp: calendar render failed; using text');payload=formatCalendar(result.route,result.month,data)}
     // WhatsApp captions have practical length limits; never drop quota rows.
     if(typeof payload==='object'&&payload.caption.length>1000){const list=payload.caption;await send(socket,reply,{...payload,caption:'Kalender kuota'});return send(socket,reply,list)}
@@ -158,7 +159,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
   }finally{working--}
  }
  const noStore=reply=>reply.header('Cache-Control','no-store');
- app.get('/api/v1/admin/bot',{preHandler:admin},async(req,reply)=>{noStore(reply);await load();return snapshot()});
+ app.get('/api/v1/admin/bot',{preHandler:admin,logLevel:'warn'},async(req,reply)=>{noStore(reply);await load();return snapshot()});
  app.patch('/api/v1/admin/bot',{preHandler:admin},async(req,reply)=>serial(async()=>{
   noStore(reply);await load();const phone=phoneOf(req.body?.phone);
   if(registered&&phone&&phone!==(actual||settings.phone))throw fail(409,'Hapus sesi sebelum mengganti nomor terhubung.');
@@ -180,7 +181,7 @@ export function registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,lis
   await start(action==='pair'?'pair':'qr');
   return snapshot();
  }));
- app.get('/api/v1/bot',{preHandler:auth},async(req,reply)=>{noStore(reply);await load();const [link]=await rows('SELECT user_id FROM bot_links WHERE user_id=?',[req.account.id]);return {connected:state==='connected',phone:state==='connected'?actual:null,linked:!!link}});
+ app.get('/api/v1/bot',{preHandler:auth,logLevel:'warn'},async(req,reply)=>{noStore(reply);await load();const [link]=await rows('SELECT user_id FROM bot_links WHERE user_id=?',[req.account.id]);return {connected:state==='connected',phone:state==='connected'?actual:null,linked:!!link}});
  app.post('/api/v1/bot/link',{preHandler:auth},async(req,reply)=>{noStore(reply);if(state!=='connected'||!actual)throw fail(503,'Bot belum online');const token=randomBytes(18).toString('base64url');await redis.setEx('vista:wa:link:'+sha(token),300,String(req.account.id));return {url:'https://wa.me/'+actual+'?text='+encodeURIComponent('link '+token),expires_in:300}});
  app.delete('/api/v1/bot/link',{preHandler:auth},async(req,reply)=>{noStore(reply);await rows('DELETE FROM bot_links WHERE user_id=?',[req.account.id]);return {ok:true}});
  app.addHook('onClose',async()=>stop());

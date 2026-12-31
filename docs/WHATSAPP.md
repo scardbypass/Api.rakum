@@ -41,7 +41,7 @@ Admin routes require administrator role. Never log, share or cache QR/pairing co
 
 ### Troubleshooting QR / pairing
 
-The admin action returns once the socket is started, then polls status every 1.5 seconds. Wait for the actual QR event; the image is generated locally in the browser. Pairing code is requested once when WhatsApp emits the pairing-ready QR event; a new user action can retry. The two modes are mutually exclusive. Scan a QR using WhatsApp on another screen, or choose pairing code when administering from the same phone. Code and QR values are never sent to server logs.
+The admin action returns once the socket is started. Status polling adapts to the connection: 1.5 seconds during linking/connecting/reconnecting, 30 seconds when online, 15 seconds when offline or in error. The account view uses 60 seconds online and 30 seconds offline. Polls pause when the tab is hidden or the component is unmounted, refresh immediately when visible again, and never overlap. Request errors back off to 15–60 seconds. Routine GET status logs use warning level; action and warning/error logs remain enabled. Wait for the actual QR event; the image is generated locally in the browser. Pairing code is requested once when WhatsApp emits the pairing-ready QR event; a new user action can retry. The two modes are mutually exclusive. Scan a QR using WhatsApp on another screen, or choose pairing code when administering from the same phone. Code and QR values are never sent to server logs.
 
 If no QR arrives, the UI reports the connection phase and safe error codes. For network failures, check VPS DNS and outbound TCP 443 to web.whatsapp.com:
 ```sh
@@ -62,7 +62,3 @@ The bot sends a single PNG calendar for quota commands (e.g. `rakum 1` and `Brem
 Install the native canvas dependency with `npm --prefix backend ci` on the VPS. On Debian, ensure a system sans-serif font is installed (e.g. `apt install fonts-dejavu-core` if fonts are missing). No extra PM2 process or database migration is needed. Calendar photos may be compressed by WhatsApp, and the watermark is attribution rather than copy protection.
 
 The image caption includes every date and its quota/status as copyable text. Cross-month end dates include the destination month. Exceptionally long lists are sent as a separate text message immediately after the image, without dropping any dates.
-
-### Quick commands and progress
-
-Destination names and aliases automatically accept the name without a leading Gunung, Bukit, Puncak or Pucak (e.g. `rinjani 3`, `raya`, `salak 1`). Full names remain valid and collisions show choices. The menu uses a Jakarta-time license expiry and numbered short destination names; duplicates display full names. A progress message is sent before each quota request, including requests that hit cache. Multi-route destinations first display the route list.
