@@ -66,6 +66,17 @@ export function paymentTransition(current,incoming,detail){
   if(current!=='pending'&&incoming==='pending')return current;
   return incoming;
 }
+// Persist the created payment before reading detail, so a failed GET cannot cause a second POST.
+export async function createAndReadPayment(order,method,{secret,request=gatewayRequest,apply=applyPayment}={}){
+  const p=verifiedPayment(order,await request('/payments',{method:'POST',key:order.id,secret,body:paymentBody(order,method)}));
+  await apply(order,p,{detail:false});
+  const status=nextStatus(p.status);
+  if(status==='paid'||(status==='pending'&&!trustedPaymentUrl(p.payment_url))){
+    const linked={...order,provider_id:p.id,total_amount:p.total_amount};
+    const detail=await request('/payments/'+encodeURIComponent(p.id),{secret});
+    await apply(linked,verifiedPayment(linked,detail));
+  }
+}
 async function reconcile(order,{create=false,config,explicit=false,automatic=false}={}) {
   if(running.has(order.id))return running.get(order.id);
   const job=(async()=>{
@@ -93,13 +104,7 @@ async function reconcile(order,{create=false,config,explicit=false,automatic=fal
         if(!pinned||pinned.status!=='pending'||pinned.provider_id)return;
         order=pinned;method=orderMethod(order,settings.qris_provider);
       }
-      const p=await gatewayRequest('/payments',{method:'POST',key:order.id,secret:settings.secret,body:paymentBody(order,method)});
-      await applyPayment(order,p,{detail:false});
-      // Keep the provider ID even if detail verification fails after creation.
-      if(nextStatus(p.status)==='paid'){
-        const linked={...order,provider_id:p.id};
-        await applyPayment(linked,await gatewayRequest('/payments/'+encodeURIComponent(p.id),{secret:settings.secret}));
-      }
+      await createAndReadPayment(order,method,{secret:settings.secret});
     }
   })();
   running.set(order.id,job);

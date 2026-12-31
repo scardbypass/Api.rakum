@@ -51,7 +51,18 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
   async function load(){const [p,o]=await Promise.all([api('plans'),api('license/orders')]);P(p.plans);Methods(p.methods||[]);En(p.enabled);Mode(p.mode|| (p.enabled?'bayargo':'off'));MP(p.manual_phone);O(o);S(old=>selectCurrentInvoice(o,old));const saved=remembered();if(saved){const found=o.find(x=>x.id===saved.id);if(found){S(found);remember(null)}}return o}
   useEffect(()=>{load().catch(e=>E(e.message)).finally(()=>I(false))},[]);
   async function task(fn){if(lock.current)return;lock.current=true;B(true);E('');try{await fn()}catch(e){E(e.message);try{await load()}catch{}}finally{lock.current=false;B(false)}}
-  async function check(order){const result=await api('license/orders/'+order.id+'/check',{});S(result);if(result.status==='paid')await refreshProfile();await load()}
+  function openCheckout(result){
+    const serverTime=Date.parse(result.server_time),checkout=result.archived_at?null:hostedCheckoutUrl(result,Number.isFinite(serverTime)?serverTime:Date.now());
+    if(!checkout)return false;
+    window.location.assign(checkout);return true;
+  }
+  async function check(order,{open=false}={}){const result=await api('license/orders/'+order.id+'/check',{});S(result);if(open&&openCheckout(result))return;if(result.status==='paid')await refreshProfile();await load()}
+  function choosePlan(plan){
+    const pending=orders.find(o=>o.plan_id===plan.id&&o.status==='pending');
+    if(pending){Choose(null);S(pending);if(pending.provider_id)task(()=>check(pending,{open:true}));else task(()=>create(plan.id,pending.id));return}
+    if(methods.length===1){task(()=>create(plan.id,undefined,methods[0].id));return}
+    Choose(plan);MethodId('');
+  }
   useEffect(()=>{if(selected?.status!=='pending'||!selected?.provider_id)return;const timer=setInterval(()=>{if(!document.hidden)task(()=>check(selected))},15000);return()=>clearInterval(timer)},[selected?.id,selected?.status,selected?.provider_id]);
   // Wake once at the earliest local checkout deadline; no constant polling when idle.
   useEffect(()=>{
@@ -82,8 +93,7 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
     const result=await api('license/orders',{plan_id:planId,id,...(selectedMethod?{method_id:selectedMethod}:{})});
     Choose(null);
     remember(null);S(result.archived_at?null:result);
-    const serverTime=Date.parse(result.server_time),checkout=result.archived_at?null:hostedCheckoutUrl(result,Number.isFinite(serverTime)?serverTime:Date.now());
-    if(checkout){window.location.assign(checkout);return}
+    if(openCheckout(result))return
     await load();if(result.status==='paid')await refreshProfile();if(result.archived_at)E('Invoice lama sudah diarsipkan. Pilih paket lagi untuk pembayaran baru.');else if(localExpired(result))E('Checkout lama kedaluwarsa. Pilih paket lagi untuk pembayaran baru.');
   }
   return <><div className="page-title"><h1>Lisensi Vista API</h1><p>Aktifkan atau perpanjang akses kalender dan API.</p></div>
@@ -91,10 +101,10 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
     <Alert error={error}/>{initial?<p className="empty-state">Memuat paket…</p>:<>
     {mode==='manual'?<p className="source-note">Pembayaran manual melalui WhatsApp admin. Masa aktif diperpanjang setelah admin mengonfirmasi pembayaran.</p>:!enabled&&<p className="notice">Pembayaran belum diaktifkan oleh admin.</p>}
     <div className="section-title"><h2>Pilih paket</h2></div>
-    <div className="plan-grid">{plans.map(p=><section key={p.id} className="glass card plan-card"><small>Lisensi Vista API</small><h2>{p.days===30?'1 bulan':p.days===90?'3 bulan':p.days===180?'6 bulan':p.days===365?'1 tahun':p.days+' hari'}</h2><strong>{rupiah(p.price)}</strong><p className="muted">{p.days} hari akses</p>{mode==='manual'&&manualPhone?<a className="primary pay-link" href={'https://wa.me/'+manualPhone+'?text='+encodeURIComponent('Halo Admin Vista API, saya ingin membeli lisensi '+p.days+' hari seharga '+rupiah(p.price)+'. Mohon informasi pembayaran.')} target="_blank" rel="noopener noreferrer">Hubungi admin</a>:<button className="primary" disabled={busy||!enabled} onClick={()=>{const pending=orders.find(o=>o.plan_id===p.id&&o.status==='pending');if(pending){Choose(null);S(pending);return}Choose(p);MethodId(methods.length===1?methods[0].id:'')}}>{orders.some(o=>o.plan_id===p.id&&o.status==='pending')?'Lihat pembayaran':'Beli lisensi'}</button>}</section>)}</div>
+    <div className="plan-grid">{plans.map(p=><section key={p.id} className="glass card plan-card"><small>Lisensi Vista API</small><h2>{p.days===30?'1 bulan':p.days===90?'3 bulan':p.days===180?'6 bulan':p.days===365?'1 tahun':p.days+' hari'}</h2><strong>{rupiah(p.price)}</strong><p className="muted">{p.days} hari akses</p>{mode==='manual'&&manualPhone?<a className="primary pay-link" href={'https://wa.me/'+manualPhone+'?text='+encodeURIComponent('Halo Admin Vista API, saya ingin membeli lisensi '+p.days+' hari seharga '+rupiah(p.price)+'. Mohon informasi pembayaran.')} target="_blank" rel="noopener noreferrer">Hubungi admin</a>:<button className="primary" disabled={busy||!enabled} onClick={()=>choosePlan(p)}>{orders.some(o=>o.plan_id===p.id&&o.status==='pending')?'Lihat pembayaran':'Beli lisensi'}</button>}</section>)}</div>
     {!plans.length&&<p className="empty-state">Belum ada paket yang tersedia.</p>}</>}
     {chosen&&<section ref={pickerRef} className="glass card method-picker"><h2>Pilih metode pembayaran</h2><p className="muted">{chosen.days} hari · {rupiah(chosen.price)}</p>{methods.map(m=><label key={m.id} className={'method-option '+(methodId===m.id?'selected':'')}><span>{m.label}</span><input type="radio" name="checkout-method" checked={methodId===m.id} onChange={()=>MethodId(m.id)}/></label>)}<small>Biaya dan total pembayaran akhir mengikuti invoice BayarGo.</small><button className="primary" disabled={busy||!methods.some(m=>m.id===methodId)} onClick={()=>task(()=>create(chosen.id,undefined,methodId))}>Lanjut ke BayarGo</button><button className="secondary" disabled={busy} onClick={()=>Choose(null)}>Kembali</button></section>}
-    {selected&&<Payment order={selected} busy={busy} enabled={enabled} onCheck={()=>task(()=>check(selected))} onResume={()=>task(()=>create(selected.plan_id,selected.id))} onCancel={()=>{if(confirm('Batalkan pembayaran ini? Jika sudah lunas, pembayaran tidak akan dibatalkan.'))task(async()=>{const result=await api('license/orders/'+selected.id+'/cancel',{});S(result);await load();if(result.status==='paid')await refreshProfile()})}}/>}
+    {selected&&<Payment order={selected} busy={busy} enabled={enabled} onCheck={()=>task(()=>check(selected,{open:!hostedCheckoutUrl(selected)}))} onResume={()=>task(()=>create(selected.plan_id,selected.id))} onCancel={()=>{if(confirm('Batalkan pembayaran ini? Jika sudah lunas, pembayaran tidak akan dibatalkan.'))task(async()=>{const result=await api('license/orders/'+selected.id+'/cancel',{});S(result);await load();if(result.status==='paid')await refreshProfile()})}}/>}
     <div className="section-title"><h2>Riwayat pembayaran</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{await load();await refreshProfile()})}><RefreshCw size={15}/> Refresh</button></div>
     <section className="glass card order-list">{orders.length?orders.map(o=><button className="order-row" key={o.id} onClick={()=>S(o)}><span><b>{o.days} hari · {rupiah(o.total_amount??o.amount)}</b><small>{invoiceMethodLabel(o)} · {date(o.created_at)}</small>{(o.expires_at||o.checkout_expires_at)&&<small>Batas: {date(o.expires_at||o.checkout_expires_at)} WIB</small>}</span><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{labelFor(o)}</span></button>):<p className="muted">Belum ada transaksi.</p>}</section>
   </>
