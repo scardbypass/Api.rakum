@@ -222,3 +222,7 @@ Checkout tanpa ID/QR pembayaran otomatis kedaluwarsa secara lokal setelah 20 men
 ### QRIS provider BayarGo (admin)
 
 Existing MariaDB: run `mariadb travelslot < migrations/024-qris-provider.sql` before restarting the upgraded backend. In Admin → Pengaturan → Pembayaran lisensi, choose the QRIS provider marked active in your BayarGo merchant dashboard (Mandiri, GoPay or ShopeePay), then save. Database selection overrides `BAYARGO_QRIS_PROVIDER` for new checkouts; existing linked payments remain reconciled by payment ID and new checkout attempts retain their selected provider across retries. Vista does not detect merchant availability automatically. Direct cancellation is currently implemented only for GoPay; other providers continue gateway status verification. Do not create replacement orders for ambiguous payment attempts until reconciled.
+
+### Hosted BayarGo checkout
+
+Vista opens the official `payment_url` returned by `POST /payments` after successful invoice creation, for pending payments on the recognized BayarGo checkout hosts. When the API does not supply that URL, Vista can display the returned QRIS instead. The provider is chosen before creation (see [Create Payment](https://docs.bayargo.id/using-platform/create-payment)); the documented endpoint does not expose an unspecified-provider checkout. Returning to Vista restores the active invoice, and license activation continues to require verified gateway status. Admin-archived unpaid invoices remain in the admin Archive tab.
