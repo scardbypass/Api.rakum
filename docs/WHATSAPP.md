@@ -62,3 +62,7 @@ The bot sends a single PNG calendar for quota commands (e.g. `rakum 1` and `Brem
 Install the native canvas dependency with `npm --prefix backend ci` on the VPS. On Debian, ensure a system sans-serif font is installed (e.g. `apt install fonts-dejavu-core` if fonts are missing). No extra PM2 process or database migration is needed. Calendar photos may be compressed by WhatsApp, and the watermark is attribution rather than copy protection.
 
 The image caption includes every date and its quota/status as copyable text. Cross-month end dates include the destination month. Exceptionally long lists are sent as a separate text message immediately after the image, without dropping any dates.
+
+### Quick commands and progress
+
+Destination names and aliases automatically accept the name without a leading Gunung, Bukit, Puncak or Pucak (e.g. `rinjani 3`, `raya`, `salak 1`). Full names remain valid and collisions show choices. The menu uses a Jakarta-time license expiry and numbered short destination names; duplicates display full names. A progress message is sent before each quota request, including requests that hit cache. Multi-route destinations first display the route list.
