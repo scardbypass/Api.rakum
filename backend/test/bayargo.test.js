@@ -9,3 +9,20 @@ test('fulfill only paid or settled',()=>{for(const s of ['paid','settled'])asser
 test('payment URLs require HTTPS and no embedded credentials',()=>{assert.equal(safeHttps('https://example.com/checkout'),'https://example.com/checkout');for(const v of ['javascript:alert(1)','http://example.com','https://a:b@example.com',null])assert.equal(safeHttps(v),null)});
 test('create and detail request use correct endpoint and server-only secret (mock)',async()=>{process.env.BAYARGO_ENABLED='true';process.env.BAYARGO_SECRET_KEY='sk_mock_only';try{let calls=0;const fetcher=async(url,options)=>{calls++;assert.equal(options.headers.Authorization,'Bearer sk_mock_only');if(calls===1){assert.equal(url,'https://api.bayargo.id/payments');assert.equal(options.method,'POST');assert.equal(options.headers['Idempotency-Key'],order.id);assert.deepEqual(JSON.parse(options.body),{amount:100000,currency:'IDR',payment_method:'qris',merchant_reference_id:order.id})}else{assert.equal(url,'https://api.bayargo.id/payments/'+payment.id);assert.equal(options.method,'GET');assert.equal(options.headers['Idempotency-Key'],undefined)}return {ok:true,json:async()=>({payment})}};assert.deepEqual(await gatewayRequest('/payments',{method:'POST',key:order.id,body:{amount:100000,currency:'IDR',payment_method:'qris',merchant_reference_id:order.id},fetcher}),payment);assert.deepEqual(await gatewayRequest('/payments/'+payment.id,{fetcher}),payment);await assert.rejects(()=>gatewayRequest('/payments/'+payment.id,{fetcher:async()=>({ok:false,status:500})}),{statusCode:502})}finally{delete process.env.BAYARGO_ENABLED;delete process.env.BAYARGO_SECRET_KEY}});
 test('disabled gateway refuses to send network request',async()=>{await assert.rejects(()=>gatewayRequest('/payments',{fetcher:()=>assert.fail('network call')}),{statusCode:503})});
+
+test('409 conflict preserves the original invoice and logs sanitized provider reason',async()=>{
+ const calls=[],logs=[],previous=console.warn;console.warn=value=>logs.push(JSON.parse(value));
+ try{
+  const secret='sk_private_test_only';
+  await assert.rejects(gatewayRequest('/payments',{method:'POST',secret,key:order.id,body:{amount:100000,merchant_reference_id:order.id},fetcher:async(url,options)=>{
+    calls.push(options.headers['Idempotency-Key']);
+    return {ok:false,status:409,json:async()=>({error:{code:'CONFLICT',message:'Conflict with '+secret+' user@example.com'},private_payload:'never-print-me'})};
+  }}),e=>e.statusCode===409&&e.message.includes('409')&&!e.message.includes(secret));
+  assert.deepEqual(calls,[order.id]);assert.equal(logs[0].upstream_status,409);assert.equal(logs[0].invoice_id,order.id);
+  assert.equal(logs[0].code,'CONFLICT');assert.match(logs[0].message,/Conflict with/);
+  assert.doesNotMatch(JSON.stringify(logs),/sk_private_test_only|user@example.com|never-print-me/);
+ }finally{console.warn=previous}
+});
+test('non-JSON 409 still reports a conflict without replacing idempotency key',async()=>{
+ await assert.rejects(gatewayRequest('/payments',{method:'POST',key:order.id,secret:'sk_mock_only',fetcher:async()=>({ok:false,status:409,json:async()=>{throw Error('not JSON')}})}),{statusCode:409});
+});

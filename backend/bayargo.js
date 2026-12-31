@@ -35,6 +35,31 @@ export function nextStatus(status) {
 export function safeHttps(value) {
   try { const u = new URL(value); return u.protocol==='https:'&&!u.username&&!u.password ? u.href : null; } catch {return null}
 }
+// Log only selected, bounded diagnostic fields. Never dump headers, raw bodies,
+// payment QR data, credentials or an upstream payload into a client response.
+function diagnosticText(value,credential){
+  if(typeof value!=='string')return undefined;
+  let clean=value;
+  if(credential)clean=clean.split(credential).join('[redacted]');
+  clean=clean.replace(/Bearer\s+[^\s,;]+/gi,'Bearer [redacted]')
+    .replace(/(?:sk_|pk_|eyJ)[A-Za-z0-9_.-]+/g,'[redacted]')
+    .replace(/https?:\/\/[^\s]+/gi,'[url]')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email]')
+    .replace(/\b\d{8,}\b/g,'[number]')
+    .replace(/[A-Za-z0-9_+=/-]{40,}/g,'[redacted]')
+    .replace(/[\x00-\x1f\x7f]/g,' ').slice(0,240).trim();
+  return clean||undefined;
+}
+export function gatewayDiagnostic(result,credential){
+  if(!result||typeof result!=='object')return {};
+  const error=result.error&&typeof result.error==='object'?result.error:{};
+  const detail=typeof result.detail==='string'?result.detail:undefined;
+  return {
+    code:diagnosticText(error.code??result.code??result.error_code,credential),
+    message:diagnosticText(error.message??result.message??result.error_description??detail??(typeof result.error==='string'?result.error:undefined),credential)
+  };
+}
+
 export async function gatewayRequest(path,{method='GET',body,key,secret,fetcher=fetch}={}) {
   const credential=secret===undefined?(gatewayEnabled()?process.env.BAYARGO_SECRET_KEY:''):secret;
   if (!credential) throw fail(503,'Pembayaran BayarGo belum diaktifkan');
@@ -42,13 +67,16 @@ export async function gatewayRequest(path,{method='GET',body,key,secret,fetcher=
   try {
     response=await fetcher(BASE+path,{method,headers:{Authorization:'Bearer '+credential,...(body?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});
     if (!response.ok) {
-      const messages={401:'Secret Key BayarGo ditolak. Hubungi admin.',403:'Merchant BayarGo tidak memiliki izin pembayaran.',429:'BayarGo membatasi request. Coba cek kembali nanti.'};
-      throw fail(502,messages[response.status]||'BayarGo HTTP '+response.status+'. Coba cek pesanan yang sama.');
+      const messages={401:'Secret Key BayarGo ditolak. Hubungi admin.',403:'Merchant BayarGo tidak memiliki izin pembayaran.',409:'Konflik pembayaran BayarGo (409). Hubungi admin untuk memeriksa invoice yang sama. Jangan membuat invoice baru.',429:'BayarGo membatasi request. Coba cek kembali nanti.'};
+      let detail={};try{detail=gatewayDiagnostic(await response.json(),credential)}catch{}
+      const reference=body?.merchant_reference_id;
+      console.warn(JSON.stringify({event:'bayargo.request_failed',upstream_status:response.status,operation:method==='POST'?(path==='/payments'?'create':'cancel'):'detail',...(typeof reference==='string'&&/^[0-9a-f-]{36}$/i.test(reference)?{invoice_id:reference}:{}),...detail}));
+      throw fail(response.status===409?409:502,messages[response.status]||'BayarGo HTTP '+response.status+'. Coba cek pesanan yang sama.');
     }
     const result=await response.json();
     if (!result?.payment) throw Error('Invalid response');
     return result.payment;
-  } catch(e) {if(e.statusCode===502)throw e;throw fail(502,'BayarGo belum merespons dengan benar. Coba periksa lagi dengan pesanan yang sama.')}
+  } catch(e) {if(e.statusCode===502||e.statusCode===409)throw e;throw fail(502,'BayarGo belum merespons dengan benar. Coba periksa lagi dengan pesanan yang sama.')}
 }
 
 // Only pending GoPay QRIS is cancellable; never cancel a processing refund.
