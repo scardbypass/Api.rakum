@@ -1,11 +1,12 @@
+import {chooseMethod,orderMethod,paymentBody,trustedPaymentUrl,paymentInstructions} from './payment-methods.js';
 import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,validatePaymentSettings,encryptSecret} from './payment-config.js';
 import {db,rows} from './db.js';
 import {canArchive,changeArchive} from './license-archive.js';
 import {canCancelUnlinked,cancelUnlinked,UNLINKED_WAIT_MS,expireUnlinked,expireDueUnlinked,checkoutDeadlineSql} from './license-unlinked.js';
-import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry,cancelPendingPayment,qrisPaymentBody,qrisProvider,checkoutQrisProvider} from './bayargo.js';
+import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,paymentExpiry,cancelPendingPayment} from './bayargo.js';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,archived_at,UTC_TIMESTAMP(3) AS server_time,'+checkoutDeadlineSql;
+const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,checkout_method,checkout_provider,payment_instructions,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,archived_at,UTC_TIMESTAMP(3) AS server_time,'+checkoutDeadlineSql;
 const running = new Map();
 async function paymentConfig(){const [row]=await rows('SELECT * FROM payment_settings WHERE id=1');return resolvePaymentSettings(row)}
 async function orderById(id,userId) {
@@ -13,14 +14,36 @@ async function orderById(id,userId) {
   if(!order) throw fail(404,'Pesanan tidak ditemukan');
   return order;
 }
+// Serialize creation for each user in MariaDB, even across API processes.
+export async function reserveLicenseOrder(pool,userId,id,planId,method){
+  const c=await pool.getConnection();
+  try{
+    await c.beginTransaction();
+    const [[user]]=await c.execute('SELECT id FROM users WHERE id=? FOR UPDATE',[userId]);
+    if(!user)throw fail(404,'Akun tidak ditemukan');
+    const [[existing]]=await c.execute('SELECT id,user_id,plan_id FROM license_orders WHERE id=?',[id]);
+    if(existing){
+      if(String(existing.user_id)!==String(userId)||existing.plan_id!==planId)throw fail(409,'ID pesanan sudah digunakan');
+    }else{
+      const [[pending]]=await c.execute("SELECT id FROM license_orders WHERE user_id=? AND plan_id=? AND status='pending' LIMIT 1",[userId,planId]);
+      if(pending)throw fail(409,'Masih ada invoice menunggu. Lanjutkan dari riwayat pembayaran.');
+      const [result]=await c.execute('INSERT INTO license_orders (id,user_id,plan_id,days,amount,created_at,checkout_provider,checkout_method) SELECT ?,?,id,days,price,UTC_TIMESTAMP(),?,? FROM plans WHERE id=? AND active=1',[id,userId,method.code==='qris'?method.provider:null,method.id,planId]);
+      if(!result.affectedRows)throw fail(404,'Paket tidak tersedia');
+    }
+    await c.commit();
+  }catch(e){await c.rollback();if(e.code==='ER_DUP_ENTRY')throw fail(409,'ID pesanan sudah digunakan');throw e}finally{c.release()}
+}
 // Lock the order and extend the account in the same transaction, once only.
 export async function applyPayment(order,payment,{detail=true,pool=db}={}) {
   const p=verifiedPayment(order,payment);
+  const instructions=paymentInstructions(p);
   const c=await pool.getConnection();
   try {
     await c.beginTransaction();
+    await c.execute('SELECT id FROM users WHERE id=? FOR UPDATE',[order.user_id]);
     const [[locked]]=await c.execute('SELECT * FROM license_orders WHERE id=? FOR UPDATE',[order.id]);
     if(!locked)throw fail(404,'Pesanan tidak ditemukan');
+    if(String(locked.user_id)!==String(order.user_id))throw fail(409,'Pemilik invoice tidak cocok');
     verifiedPayment(locked,p);
     if(locked.status==='paid'){
       // Refunds require administrative review; never extend again.
@@ -31,7 +54,7 @@ export async function applyPayment(order,payment,{detail=true,pool=db}={}) {
       // A manually closed, unlinked invoice can be recovered if a real payment is later found.
       const status=['cancelled','expired'].includes(locked.status)&&!locked.provider_id&&detail&&incoming==='pending'
         ?'pending':paymentTransition(locked.status,incoming,detail);
-      await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at),archived_at=IF(? IN (\'pending\',\'paid\',\'refunded\') OR ? IN (\'paid\',\'settled\',\'refunded\'),NULL,archived_at) WHERE id=?',[status,p.id,p.status,p.total_amount,safeHttps(p.payment_url),safeHttps(p.qris_image_url),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,paymentExpiry(p.expires_at),status,status,p.status,order.id]);
+      await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at),archived_at=IF(? IN (\'pending\',\'paid\',\'refunded\') OR ? IN (\'paid\',\'settled\',\'refunded\'),NULL,archived_at),payment_instructions=COALESCE(?,payment_instructions) WHERE id=?',[status,p.id,p.status,p.total_amount,trustedPaymentUrl(p.payment_url),trustedPaymentUrl(p.qris_image_url,true),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,paymentExpiry(p.expires_at),status,status,p.status,instructions?JSON.stringify(instructions):null,order.id]);
       if(status==='paid') await c.execute('UPDATE users SET expires_at=DATE_ADD(GREATEST(COALESCE(expires_at,UTC_TIMESTAMP()),UTC_TIMESTAMP()),INTERVAL ? DAY) WHERE id=?',[locked.days,locked.user_id]);
     }
     await c.commit();
@@ -63,9 +86,14 @@ async function reconcile(order,{create=false,config,explicit=false,automatic=fal
       else{const p=await gatewayRequest('/payments/'+encodeURIComponent(order.provider_id),{secret:settings.secret});await applyPayment(order,p);}
     }else if(create){
       // Keep the checkout provider stable on retries even if an admin changes the merchant settings.
-      const provider=checkoutQrisProvider(order,settings.qris_provider);
-      if(!order.checkout_provider)await rows('UPDATE license_orders SET checkout_provider=? WHERE id=? AND checkout_provider IS NULL',[provider,order.id]);
-      const p=await gatewayRequest('/payments',{method:'POST',key:order.id,secret:settings.secret,body:qrisPaymentBody(order,provider)});
+      let method=orderMethod(order,settings.qris_provider);
+      if(!order.checkout_method){
+        await rows('UPDATE license_orders SET checkout_method=? WHERE id=? AND checkout_method IS NULL',[method.id,order.id]);
+        const [pinned]=await rows('SELECT * FROM license_orders WHERE id=?',[order.id]);
+        if(!pinned||pinned.status!=='pending'||pinned.provider_id)return;
+        order=pinned;method=orderMethod(order,settings.qris_provider);
+      }
+      const p=await gatewayRequest('/payments',{method:'POST',key:order.id,secret:settings.secret,body:paymentBody(order,method)});
       await applyPayment(order,p,{detail:false});
       // Keep the provider ID even if detail verification fails after creation.
       if(nextStatus(p.status)==='paid'){
@@ -97,19 +125,20 @@ export function registerLicenses(app,{auth,admin}) {
   });
   app.post('/api/v1/license/orders',{preHandler:auth,config:{rateLimit:{max:6,timeWindow:'1 minute'}}},async req=>{
     const config=await paymentConfig();
-    const {plan_id,id}=req.body||{};
-    if(!uuid.test(id||'')||!Number.isSafeInteger(plan_id)||plan_id<1)throw fail(400,'Pesanan tidak valid');
+    const {plan_id,id,method_id}=req.body||{};
+    if(typeof id!=='string'||!uuid.test(id)||!Number.isSafeInteger(plan_id)||plan_id<1)throw fail(400,'Pesanan tidak valid');
     const [existing]=await rows('SELECT * FROM license_orders WHERE id=?',[id]);
     if(existing){if(String(existing.user_id)!==String(req.account.id)||existing.plan_id!==plan_id)throw fail(409,'ID pesanan sudah digunakan')}
     else{
       if(config.mode!=='bayargo'||!config.secret)throw fail(503,'Pembayaran BayarGo belum diaktifkan');
-      const provider=qrisProvider(config.qris_provider);
+      const method=chooseMethod(method_id,config.enabled_methods);
       // Snapshot price and duration on the server, only for enabled plans.
-      const r=await rows('INSERT IGNORE INTO license_orders (id,user_id,plan_id,days,amount,created_at,checkout_provider) SELECT ?,?,id,days,price,UTC_TIMESTAMP(),? FROM plans WHERE id=? AND active=1',[id,req.account.id,provider,plan_id]);
-      if(!r.affectedRows){const [found]=await rows('SELECT id FROM license_orders WHERE id=?',[id]);if(!found)throw fail(404,'Paket tidak tersedia')}
+      await expireDueUnlinked(rows,running,{userId:req.account.id});
+      await reserveLicenseOrder(db,req.account.id,id,plan_id,method);
     }
     const order=await orderById(id,req.account.id);
     if(order.plan_id!==plan_id)throw fail(409,'Paket tidak cocok');
+    if(method_id!==undefined&&orderMethod(order,config.qris_provider).id!==method_id)throw fail(409,'Metode invoice tidak dapat diubah. Lanjutkan pesanan lama.');
     await reconcile(order,{create:true,config});
     return (await rows('SELECT '+publicColumns+' FROM license_orders WHERE id=?',[id]))[0];
   });
@@ -134,9 +163,9 @@ export function registerLicenses(app,{auth,admin}) {
   });
   app.get('/api/v1/admin/payment-settings',{preHandler:admin},async()=>adminPaymentSettings(await paymentConfig()));
   app.patch('/api/v1/admin/payment-settings',{preHandler:admin},async req=>{
-    const current=await paymentConfig(),p=validatePaymentSettings(req.body,current.secret,current.qris_provider);
+    const current=await paymentConfig(),p=validatePaymentSettings(req.body,current.secret,current.qris_provider,current.enabled_methods);
     const encrypted=p.secret_key?encryptSecret(p.secret_key):null;
-    await rows('INSERT INTO payment_settings(id,mode,secret_encrypted,manual_phone,qris_provider) VALUES(1,?,?,?,?) ON DUPLICATE KEY UPDATE mode=VALUES(mode),secret_encrypted=COALESCE(VALUES(secret_encrypted),secret_encrypted),manual_phone=VALUES(manual_phone),qris_provider=VALUES(qris_provider)',[p.mode,encrypted,p.phone,p.qris_provider]);
+    await rows('INSERT INTO payment_settings(id,mode,secret_encrypted,manual_phone,qris_provider,enabled_methods) VALUES(1,?,?,?,?,?) ON DUPLICATE KEY UPDATE mode=VALUES(mode),secret_encrypted=COALESCE(VALUES(secret_encrypted),secret_encrypted),manual_phone=VALUES(manual_phone),qris_provider=VALUES(qris_provider),enabled_methods=VALUES(enabled_methods)',[p.mode,encrypted,p.phone,p.qris_provider,JSON.stringify(p.enabled_methods)]);
     await rows('INSERT INTO audit_logs(actor_id,action,target) VALUES (?,?,?)',[req.account.id,'payment.settings',p.mode]);
     return adminPaymentSettings(await paymentConfig());
   });
@@ -148,9 +177,9 @@ export function registerLicenses(app,{auth,admin}) {
     const view=req.query?.archive??'active';
     const filters={active:'WHERE o.archived_at IS NULL',archived:'WHERE o.archived_at IS NOT NULL',all:''};
     if(!['active','archived','all'].includes(view))throw fail(400,'Filter arsip tidak valid');
-    const orders=await rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.created_at,o.expires_at,o.paid_at,o.archived_at,o.payment_url,o.qris_image_url,o.qris_payload,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id '+filters[view]+' ORDER BY o.created_at DESC LIMIT 200');
+    const orders=await rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.checkout_method,o.checkout_provider,o.created_at,o.expires_at,o.paid_at,o.archived_at,o.payment_url,o.qris_image_url,o.qris_payload,o.payment_instructions,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id '+filters[view]+' ORDER BY o.created_at DESC LIMIT 200');
     return orders.map(o=>{
-      const {payment_url,qris_image_url,qris_payload,...safe}=o;
+      const {payment_url,qris_image_url,qris_payload,payment_instructions,...safe}=o;
       return {...safe,can_archive:canArchive(o)&&!o.archived_at,can_cancel_unlinked:canCancelUnlinked(o)};
     });
   });

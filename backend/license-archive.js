@@ -4,7 +4,7 @@ const terminal=['cancelled','expired','failed'];
 
 export function canArchive(order){
   return terminal.includes(order.status)&&!order.paid_at&&
-    (terminal.includes(order.provider_status)||(!order.provider_id&&!order.provider_status));
+    (terminal.includes(order.provider_status)||(!order.provider_id&&!order.provider_status&&!order.payment_url&&!order.qris_image_url&&!order.qris_payload&&!order.payment_instructions));
 }
 
 // Atomic batch: either every selected invoice is eligible or nothing is changed.
@@ -16,7 +16,7 @@ export async function changeArchive(pool,actor,body){
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [orders]=await c.execute('SELECT id,status,provider_id,provider_status,paid_at,archived_at FROM license_orders WHERE id IN ('+unique.map(()=>'?').join(',')+') ORDER BY id FOR UPDATE',unique);
+    const [orders]=await c.execute('SELECT id,status,provider_id,provider_status,paid_at,archived_at,payment_url,qris_image_url,qris_payload,payment_instructions FROM license_orders WHERE id IN ('+unique.map(()=>'?').join(',')+') ORDER BY id FOR UPDATE',unique);
     if(orders.length!==unique.length)throw fail(404,'Invoice tidak ditemukan');
     if(action==='archive'&&orders.some(o=>!canArchive(o)))throw fail(409,'Invoice belum aman diarsipkan. Periksa status BayarGo terlebih dahulu.');
     let changed=0;

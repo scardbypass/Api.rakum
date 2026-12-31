@@ -1,3 +1,4 @@
+import {methodById} from './payment-methods.js';
 // BayarGO Core API: https://docs.bayargo.id/openapi/core-api.yaml
 const BASE = 'https://api.bayargo.id';
 const fail = (statusCode, message) => Object.assign(new Error(message), {statusCode});
@@ -20,11 +21,15 @@ export function validatePlan(body) {
   return {days,price,active};
 }
 export function verifiedPayment(order,p) {
+  const expected=order.checkout_method?methodById(order.checkout_method):null;
+  if(order.checkout_method&&!expected)throw fail(502,'Metode invoice tidak dikenal');
+  const expectedCode=expected?.code||'qris';
+  const expectedProvider=expected?.provider||order.checkout_provider;
   if (!p || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(p.id||'') || p.merchant_reference_id!==order.id ||
       (order.provider_id && order.provider_id!==p.id) || p.amount!==order.amount ||
-      p.currency!=='IDR' || p.payment_method_code!=='qris') throw fail(502,'Identitas atau nominal pembayaran tidak cocok');
+      p.currency!=='IDR' || p.payment_method_code!==expectedCode || (expectedProvider && p.provider!==expectedProvider)) throw fail(502,'Identitas atau nominal pembayaran tidak cocok');
   if (!['created','pending','paid','expired','settled','failed','cancelled','refund_processing','refund_failed','refunded'].includes(p.status)) throw fail(502,'Status pembayaran tidak dikenal');
-  if (!Number.isSafeInteger(p.total_amount)||p.total_amount<order.amount) throw fail(502,'Total pembayaran tidak valid');
+  if (!Number.isSafeInteger(p.total_amount)||p.total_amount<order.amount||p.total_amount>2147483647||(order.total_amount!=null&&p.total_amount!==order.total_amount)) throw fail(502,'Total pembayaran tidak valid');
   return p;
 }
 // BayarGo documents payment.expires_at as the actual payment deadline.
@@ -83,8 +88,8 @@ export async function gatewayRequest(path,{method='GET',body,key,secret,fetcher=
       let detail={};try{detail=gatewayDiagnostic(await response.json(),credential)}catch{}
       const reference=body?.merchant_reference_id;
       console.warn(JSON.stringify({event:'bayargo.request_failed',upstream_status:response.status,operation:method==='POST'?(path==='/payments'?'create':'cancel'):'detail',...(typeof reference==='string'&&/^[0-9a-f-]{36}$/i.test(reference)?{invoice_id:reference}:{}),...detail}));
-      if(detail.code==='payment_method_unavailable')throw fail(409,'Provider QRIS BayarGo sedang tidak tersedia. Hubungi admin atau coba lagi nanti dengan pesanan yang sama.');
-      if(detail.code==='provider_required')throw fail(409,'Provider QRIS wajib dikirim ke BayarGo. Hubungi admin untuk memeriksa konfigurasi.');
+      if(detail.code==='payment_method_unavailable')throw fail(409,'Metode BayarGo sedang tidak tersedia. Hubungi admin atau coba lagi nanti dengan pesanan yang sama.');
+      if(detail.code==='provider_required')throw fail(409,'Provider pembayaran wajib dikirim ke BayarGo. Hubungi admin untuk memeriksa konfigurasi.');
       throw fail(response.status===409?409:502,messages[response.status]||'BayarGo HTTP '+response.status+'. Coba cek pesanan yang sama.');
     }
     const result=await response.json();
@@ -103,7 +108,7 @@ export async function cancelPendingPayment(order,{secret,request=gatewayRequest,
   const deadline=paymentExpiry(current.expires_at);
   const expiry=deadline?Date.parse(deadline.replace(' ','T')+'Z'):Date.parse(order.expires_at);
   if(automatic&&(!Number.isFinite(expiry)||expiry>now))return current;
-  if(current.provider!=='gopay'){
+  if(current.payment_method_code!=='qris'||current.provider!=='gopay'){
     if(automatic)return current;
     throw fail(409,'Metode pembayaran ini tidak mendukung pembatalan melalui BayarGo');
   }

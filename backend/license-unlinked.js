@@ -3,7 +3,7 @@ export const UNLINKED_WAIT_MS=20*60*1000;
 const minutes=UNLINKED_WAIT_MS/60000;
 // A checkout can expire locally only when the user never received a payment ID or QR.
 // Keep the actual PG status and deadline untouched for later reconciliation.
-export const UNLINKED_NO_PAYMENT_SQL="provider_id IS NULL AND provider_status IS NULL AND paid_at IS NULL AND (payment_url IS NULL OR payment_url='') AND (qris_image_url IS NULL OR qris_image_url='') AND (qris_payload IS NULL OR qris_payload='')";
+export const UNLINKED_NO_PAYMENT_SQL="provider_id IS NULL AND provider_status IS NULL AND paid_at IS NULL AND (payment_url IS NULL OR payment_url='') AND (qris_image_url IS NULL OR qris_image_url='') AND (qris_payload IS NULL OR qris_payload='') AND payment_instructions IS NULL";
 const dueSql="status='pending' AND archived_at IS NULL AND "+UNLINKED_NO_PAYMENT_SQL+" AND created_at<=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL "+minutes+" MINUTE)";
 export const checkoutDeadlineSql="CASE WHEN "+UNLINKED_NO_PAYMENT_SQL+" THEN DATE_ADD(created_at,INTERVAL "+minutes+" MINUTE) ELSE NULL END AS checkout_expires_at";
 
@@ -32,7 +32,7 @@ export async function expireDueUnlinked(rows,running,{userId}={}){
 export function canCancelUnlinked(order,now=Date.now()){
   const created=order.created_at==null?NaN:new Date(order.created_at).getTime();
   return order.status==='pending'&&!order.archived_at&&!order.provider_id&&!order.provider_status&&
-    !order.paid_at&&!order.payment_url&&!order.qris_image_url&&!order.qris_payload&&
+    !order.paid_at&&!order.payment_url&&!order.qris_image_url&&!order.qris_payload&&!order.payment_instructions&&
     Number.isFinite(created)&&now-created>=UNLINKED_WAIT_MS;
 }
 

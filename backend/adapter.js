@@ -1,3 +1,4 @@
+import {Worker} from 'node:worker_threads';
 import {sourceDispatcher,isDomain} from './source-network.js';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 export const ayo={base:'https://api.ayoketamannasional.kehutanan.go.id',calendar:'/transaksi/booking/loket?slug={slug}',quota:'/transaksi/loket/list',method:'POST',payload:{loket:'{uid}',tglStart:'{start}',tglEnd:'{end}'},quotaPath:'data.0.sisa_kuota',successPath:'success',ttl:120};
@@ -17,15 +18,23 @@ async function boundedText(response){
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit)throw Error('Respons sumber terlalu besar');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
   return Buffer.concat(chunks).toString('utf8');
 }
+// Isolate untrusted HTML parsing from API and WhatsApp event loops.
+let activeHtmlWorkers=0;
 export async function htmlQuota(c,html){
   if(typeof html!=='string'||Buffer.byteLength(html)>2*1024*1024||typeof c.selector!=='string'||!c.selector.trim()||c.selector.length>200)throw Error('Mapping HTML tidak valid');
-  const {load}=await import('cheerio');
-  const $=load(html),nodes=$(c.selector);
-  if(nodes.length!==1)throw Error('Selector harus cocok dengan tepat satu elemen');
   if(c.attribute&&!/^[a-zA-Z][a-zA-Z0-9:_-]{0,60}$/.test(c.attribute))throw Error('Nama atribut tidak valid');
-  const raw=(c.attribute?nodes.attr(c.attribute):nodes.text())?.trim();
-  if(!/^\d+$/.test(raw||''))throw Error('Elemen kuota harus berisi angka bulat');
-  return Number(raw);
+  if(activeHtmlWorkers>=2)throw Error('Parser HTML sedang sibuk');
+  activeHtmlWorkers++;
+  let worker,timer;
+  try{
+    worker=new Worker(new URL('./html-quota-worker.js',import.meta.url),{workerData:{html,selector:c.selector,attribute:c.attribute},resourceLimits:{maxOldGenerationSizeMb:64,maxYoungGenerationSizeMb:16,stackSizeMb:4}});
+    return await new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>reject(Error('Parser HTML timeout')),3000);
+      worker.once('message',r=>r.error?reject(Error(r.error)):resolve(r.quota));
+      worker.once('error',()=>reject(Error('Parser HTML gagal')));
+      worker.once('exit',()=>reject(Error('Parser HTML berhenti')));
+    });
+  }finally{clearTimeout(timer);if(worker)await worker.terminate().catch(()=>{});activeHtmlWorkers--}
 }
 export function validateSourceConfig(raw){
   const c=configOf(raw);

@@ -10,7 +10,7 @@ test('payment key encryption roundtrip; secret never returned in config response
   const key='sk_test_only_123456';const encrypted=encryptSecret(key);
   assert.notEqual(encrypted,key);assert.notEqual(encrypted,encryptSecret(key));assert.equal(decryptSecret(encrypted),key);
   const c=resolvePaymentSettings({mode:'bayargo',secret_encrypted:encrypted,manual_phone:'6281234567890'});
-  assert.deepEqual(publicPaymentSettings(c),{mode:'bayargo',enabled:true,manual_phone:null});
+  assert.equal(publicPaymentSettings(c).enabled,true);assert.equal(publicPaymentSettings(c).mode,'bayargo');assert.equal(publicPaymentSettings(c).manual_phone,null);assert.equal(publicPaymentSettings(c).methods.length,1);
   assert.equal(adminPaymentSettings(c).has_secret,true);assert.equal(Object.hasOwn(adminPaymentSettings(c),'secret'),false);
   assert.throws(()=>decryptSecret(encrypted+'broken'));
  }finally{delete process.env.PAYMENT_SETTINGS_KEY}
@@ -20,7 +20,7 @@ test('manual and off settings preserve disabled checkout, validate input',()=>{
  assert.equal(validatePaymentSettings({mode:'manual',manual_phone:'081234567890'},'').phone,'6281234567890');
  assert.throws(()=>validatePaymentSettings({mode:'manual'},''));assert.throws(()=>validatePaymentSettings({mode:'bayargo'},''));assert.throws(()=>validatePaymentSettings({mode:'auto'},''));
  assert.equal(publicPaymentSettings({mode:'off',secret:'sk_test',phone:null}).enabled,false);
- assert.deepEqual(publicPaymentSettings({mode:'manual',secret:'sk_test',phone:'6281234567890'}),{mode:'manual',enabled:false,manual_phone:'6281234567890'});
+ assert.deepEqual(publicPaymentSettings({mode:'manual',secret:'sk_test',phone:'6281234567890'}),{mode:'manual',enabled:false,manual_phone:'6281234567890',methods:[]});
 });
 test('existing environment config remains fallback until admin saves',()=>{
  process.env.BAYARGO_ENABLED='true';process.env.BAYARGO_SECRET_KEY='sk_test_key';

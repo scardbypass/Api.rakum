@@ -153,3 +153,7 @@ input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#2475e5;margi
 .invoice-reference code{overflow-wrap:anywhere;min-width:0;flex:1;font-size:.75rem}
 .invoice-close-form .invoice-confirm{display:flex;align-items:flex-start;gap:10px;font-weight:500;line-height:1.45}
 .invoice-close-form .invoice-confirm input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;flex:none;margin-top:3px;accent-color:#2376d9}
+
+.method-settings,.method-picker{display:grid;gap:12px}.method-settings h3{margin:0}.method-group{display:grid;gap:5px}.method-group>small{font-weight:650;padding:4px 0}.method-option{display:flex!important;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:1px solid var(--line,rgba(120,140,170,.22));border-radius:14px;cursor:pointer}.method-option.selected{border-color:#2879df}.method-option input{width:20px!important;height:20px!important;min-width:20px;margin:0;accent-color:#2674d9}.payment-number{display:block;font-size:1.15rem;letter-spacing:.04em;overflow-wrap:anywhere}
+
+.payment-instructions{display:grid!important;gap:10px;align-items:start}.method-picker{scroll-margin-top:96px}

@@ -22,6 +22,7 @@ test('only unpaid terminal invoices with consistent provider status can be archi
   for(const status of ['pending','paid','refunded'])assert.equal(canArchive(invoice(a,status)),false);
   for(const provider_status of ['pending','settled','paid','refunded','unknown',null])assert.equal(canArchive(invoice(a,'expired',{provider_status})),false);
   assert.equal(canArchive(invoice(a,'expired',{paid_at:'2027-01-01'})),false);
+  assert.equal(canArchive(invoice(a,'expired',{provider_id:null,provider_status:null,payment_instructions:'{}'})),false);
 });
 test('batch archives, audits, deduplicates and restores without deleting',async()=>{
   const f=fake([invoice(a),invoice(b,'cancelled')]);

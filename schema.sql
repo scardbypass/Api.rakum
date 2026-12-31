@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS license_orders (
   status ENUM('pending','paid','failed','expired','cancelled','refunded') NOT NULL DEFAULT 'pending',
   provider_id VARCHAR(80) UNIQUE,
   checkout_provider ENUM('gopay','mandiri','shopeepay') NULL,
+  checkout_method VARCHAR(32) NULL,
+  payment_instructions JSON NULL,
   payment_url TEXT,
   qris_image_url TEXT,
   qris_payload TEXT,
@@ -52,6 +54,7 @@ CREATE TABLE IF NOT EXISTS payment_settings (
   secret_encrypted TEXT NULL,
   manual_phone VARCHAR(20) NULL,
   qris_provider ENUM('gopay','mandiri','shopeepay') NULL,
+  enabled_methods JSON NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
