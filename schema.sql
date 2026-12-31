@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS license_orders (
   plan_id INT NOT NULL,
   days INT NOT NULL,
   amount INT NOT NULL,
+  unique_code SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   status ENUM('pending','paid','failed','expired','cancelled','refunded') NOT NULL DEFAULT 'pending',
   provider_id VARCHAR(80) UNIQUE,
   checkout_provider ENUM('gopay','mandiri','shopeepay') NULL,

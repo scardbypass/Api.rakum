@@ -59,12 +59,12 @@ app.delete('/api/v1/admin/catalog/:table/:id',{preHandler:admin},async req=>{con
 app.get('/api/v1/admin/source-info',{preHandler:admin},async()=>({enabled:process.env.SOURCE_ENABLED==='true',hosts:(process.env.SOURCE_HOSTS||'').split(',').map(x=>x.trim()).filter(Boolean)}));
 app.post('/api/v1/admin/source-test',{preHandler:admin},async req=>{const {config,slug,uid,start,end}=req.body||{};if(!/^\d{4}-\d{2}-\d{2}$/.test(start||'')||!/^\d{4}-\d{2}-\d{2}$/.test(end||''))throw fail(400,'Parameter tidak valid');const a=new Date(start+'T00:00:00Z'),b=new Date(end+'T00:00:00Z');if(!Number.isFinite(+a)||!Number.isFinite(+b)||a.toISOString().slice(0,10)!==start||b.toISOString().slice(0,10)!==end||b<a||b-a>29*86400000)throw fail(400,'Rentang tanggal tidak valid');let cfg;try{cfg=validateSourceConfig(config)}catch(e){throw fail(400,e.message)}if(cfg.adapter==='ayo'&&!uid)throw fail(400,'UID loket wajib untuk Ayo Taman Nasional');const t=performance.now();try{return {result:await probe(cfg,{slug,uid,start,end}),elapsed_ms:Math.round(performance.now()-t)}}catch(e){throw fail(502,e.message)}});
 registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,listRoutes,getQuota,paid});
-try{const added=await ensurePaymentSchema(rows);if(added)app.log.info({added},'Payment schema updated')}catch(e){app.log.warn({code:e.code},'Payment schema migration required; apply migrations 024 and 025 as database admin')}
+try{const added=await ensurePaymentSchema(rows);if(added)app.log.info({added},'Payment schema updated')}catch(e){app.log.warn({code:e.code},'Payment schema migration required; apply migrations 024 through 026 as database admin')}
 await app.register(async function paymentRoutes(scope){
   scope.setErrorHandler((error,req,reply)=>{
     if(error.code==='ER_BAD_FIELD_ERROR'||error.code==='ER_NO_SUCH_TABLE'){
       req.log.warn({code:error.code},'Payment schema incomplete');
-      return reply.code(503).send({message:'Database pembayaran belum diperbarui. Admin perlu menjalankan migrasi 024 dan 025.'});
+      return reply.code(503).send({message:'Database pembayaran belum diperbarui. Admin perlu menjalankan migrasi 024–026.'});
     }
     return reply.send(error);
   });

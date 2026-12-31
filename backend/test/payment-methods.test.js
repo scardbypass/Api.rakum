@@ -58,10 +58,14 @@ test('VA cancellation never sends POST, even with a matching provider',async()=>
  await assert.rejects(cancelPendingPayment(order,{request:async()=>{calls++;return {...response,status:'pending',payment_method_code:'bca_va',provider:'gopay_va'}},apply:async()=>{}}),{statusCode:409});assert.equal(calls,1);
  assert.equal(canCancelInvoice(order),false);
 });
-function fakeReservation({existing,pending,inserted=1}={}){
+function fakeReservation({existing,pending,inserted=1,occupied=[]}={}){
  const calls=[];
  return {calls,pool:{getConnection:async()=>({beginTransaction:async()=>calls.push('begin'),execute:async(sql,args)=>{
   calls.push({sql,args});
+  if(sql.includes('GET_LOCK'))return [[{acquired:1}]];
+  if(sql.includes('RELEASE_LOCK'))return [[{released:1}]];
+  if(sql.startsWith('SELECT id,price,days'))return [inserted?[{id:1,price:100000,days:30}]:[]];
+  if(sql.startsWith('SELECT amount,total_amount'))return [occupied];
   if(sql.startsWith('SELECT id FROM users'))return [[{id:7}]];
   if(sql.startsWith('SELECT id,user_id'))return [[existing].filter(Boolean)];
   if(sql.startsWith('SELECT id FROM license_orders'))return [[pending].filter(Boolean)];
@@ -71,7 +75,7 @@ function fakeReservation({existing,pending,inserted=1}={}){
 }
 test('reserve uses a user row lock, server plan price, rejects duplicate pending and another owner',async()=>{
  const f=fakeReservation();await reserveLicenseOrder(f.pool,7,id,1,methodById('bca_va'));
- assert.match(f.calls[1].sql,/FOR UPDATE/);assert.match(f.calls[4].sql,/SELECT \?,\?,id,days,price/);assert.deepEqual(f.calls[4].args,[id,7,null,'bca_va',1]);
+ assert.ok(f.calls.some(v=>v.sql?.includes('GET_LOCK')));assert.ok(f.calls.some(v=>v.sql?.includes('FROM plans')&&v.sql.includes('FOR UPDATE')));const insert=f.calls.find(v=>v.sql?.startsWith('INSERT INTO license_orders'));assert.deepEqual(insert.args.slice(0,4),[id,7,1,30]);assert.equal(insert.args[4],100000+insert.args[5]);assert.ok(insert.args[5]>=100&&insert.args[5]<=999);assert.deepEqual(insert.args.slice(6),[null,'bca_va']);
  const p=fakeReservation({pending:{id:'another'}});await assert.rejects(reserveLicenseOrder(p.pool,7,id,1,methodById('bca_va')),{statusCode:409});assert.ok(p.calls.includes('rollback'));
  const foreign=fakeReservation({existing:{id,user_id:8,plan_id:1}});await assert.rejects(reserveLicenseOrder(foreign.pool,7,id,1,methodById('bca_va')),{statusCode:409});
  const same=fakeReservation({existing:{id,user_id:7,plan_id:1}});await reserveLicenseOrder(same.pool,7,id,1,methodById('bca_va'));assert.ok(!same.calls.some(v=>v.sql?.startsWith('INSERT')));

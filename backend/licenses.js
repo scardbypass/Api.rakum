@@ -1,3 +1,4 @@
+import {allocateUniqueAmount,MIN_UNIQUE_CODE,MAX_UNIQUE_CODE} from './unique-amount.js';
 import {chooseMethod,defaultCheckoutMethod,orderMethod,paymentBody,trustedPaymentUrl,paymentInstructions} from './payment-methods.js';
 import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,validatePaymentSettings,encryptSecret} from './payment-config.js';
 import {db,rows} from './db.js';
@@ -6,7 +7,7 @@ import {canCancelUnlinked,cancelUnlinked,UNLINKED_WAIT_MS,expireUnlinked,expireD
 import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,paymentExpiry,cancelPendingPayment} from './bayargo.js';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,checkout_method,checkout_provider,payment_instructions,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,archived_at,UTC_TIMESTAMP(3) AS server_time,'+checkoutDeadlineSql;
+const publicColumns='id,plan_id,days,amount,unique_code,total_amount,status,provider_id,provider_status,checkout_method,checkout_provider,payment_instructions,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,archived_at,UTC_TIMESTAMP(3) AS server_time,'+checkoutDeadlineSql;
 const running = new Map();
 async function paymentConfig(){const [row]=await rows('SELECT * FROM payment_settings WHERE id=1');return resolvePaymentSettings(row)}
 async function orderById(id,userId) {
@@ -14,11 +15,16 @@ async function orderById(id,userId) {
   if(!order) throw fail(404,'Pesanan tidak ditemukan');
   return order;
 }
-// Serialize creation for each user in MariaDB, even across API processes.
+// Serialize nominal allocation across all API processes, then retain the
+// existing user lock and immutable per-invoice price/idempotency key.
 export async function reserveLicenseOrder(pool,userId,id,planId,method){
   const c=await pool.getConnection();
+  let acquired=false,inTransaction=false,returnConnection=true;
   try{
-    await c.beginTransaction();
+    const [[lock]]=await c.execute("SELECT GET_LOCK('vista_license_amount_v1',5) AS acquired");
+    if(Number(lock?.acquired)!==1)throw fail(503,'Pembuatan invoice sedang sibuk. Coba lagi.');
+    acquired=true;
+    await c.beginTransaction();inTransaction=true;
     const [[user]]=await c.execute('SELECT id FROM users WHERE id=? FOR UPDATE',[userId]);
     if(!user)throw fail(404,'Akun tidak ditemukan');
     const [[existing]]=await c.execute('SELECT id,user_id,plan_id FROM license_orders WHERE id=?',[id]);
@@ -27,11 +33,20 @@ export async function reserveLicenseOrder(pool,userId,id,planId,method){
     }else{
       const [[pending]]=await c.execute("SELECT id FROM license_orders WHERE user_id=? AND plan_id=? AND status='pending' LIMIT 1",[userId,planId]);
       if(pending)throw fail(409,'Masih ada invoice menunggu. Lanjutkan dari riwayat pembayaran.');
-      const [result]=await c.execute('INSERT INTO license_orders (id,user_id,plan_id,days,amount,created_at,checkout_provider,checkout_method) SELECT ?,?,id,days,price,UTC_TIMESTAMP(),?,? FROM plans WHERE id=? AND active=1',[id,userId,method.code==='qris'?method.provider:null,method.id,planId]);
-      if(!result.affectedRows)throw fail(404,'Paket tidak tersedia');
+      const [[plan]]=await c.execute('SELECT id,price,days FROM plans WHERE id=? AND active=1 FOR UPDATE',[planId]);
+      if(!plan)throw fail(404,'Paket tidak tersedia');
+      const lo=plan.price+MIN_UNIQUE_CODE,hi=plan.price+MAX_UNIQUE_CODE;
+      // Keep unresolved local orders reserved for a day, even after local timeout.
+      const [active]=await c.execute("SELECT amount,total_amount FROM license_orders WHERE (status='pending' OR (provider_id IS NULL AND created_at>=UTC_TIMESTAMP()-INTERVAL 1 DAY)) AND (amount BETWEEN ? AND ? OR total_amount BETWEEN ? AND ?)",[lo,hi,lo,hi]);
+      const {amount,code}=allocateUniqueAmount(plan.price,active);
+      await c.execute('INSERT INTO license_orders (id,user_id,plan_id,days,amount,unique_code,created_at,checkout_provider,checkout_method) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP(),?,?)',[id,userId,planId,plan.days,amount,code,method.code==='qris'?method.provider:null,method.id]);
     }
-    await c.commit();
-  }catch(e){await c.rollback();if(e.code==='ER_DUP_ENTRY')throw fail(409,'ID pesanan sudah digunakan');throw e}finally{c.release()}
+    await c.commit();inTransaction=false;
+  }catch(e){if(inTransaction)await c.rollback();if(e.code==='ER_DUP_ENTRY')throw fail(409,'ID pesanan sudah digunakan');throw e}finally{
+    // Never return a connection holding the advisory lock to the pool.
+    if(acquired){try{const [[released]]=await c.execute("SELECT RELEASE_LOCK('vista_license_amount_v1') AS released");if(Number(released?.released)!==1)throw Error('Lock release failed')}catch{c.destroy();returnConnection=false}}
+    if(returnConnection)c.release();
+  }
 }
 // Lock the order and extend the account in the same transaction, once only.
 export async function applyPayment(order,payment,{detail=true,pool=db}={}) {
@@ -182,7 +197,7 @@ export function registerLicenses(app,{auth,admin}) {
     const view=req.query?.archive??'active';
     const filters={active:'WHERE o.archived_at IS NULL',archived:'WHERE o.archived_at IS NOT NULL',all:''};
     if(!['active','archived','all'].includes(view))throw fail(400,'Filter arsip tidak valid');
-    const orders=await rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.checkout_method,o.checkout_provider,o.created_at,o.expires_at,o.paid_at,o.archived_at,o.payment_url,o.qris_image_url,o.qris_payload,o.payment_instructions,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id '+filters[view]+' ORDER BY o.created_at DESC LIMIT 200');
+    const orders=await rows('SELECT o.id,o.provider_id,o.days,o.amount,o.unique_code,o.total_amount,o.status,o.provider_status,o.checkout_method,o.checkout_provider,o.created_at,o.expires_at,o.paid_at,o.archived_at,o.payment_url,o.qris_image_url,o.qris_payload,o.payment_instructions,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id '+filters[view]+' ORDER BY o.created_at DESC LIMIT 200');
     return orders.map(o=>{
       const {payment_url,qris_image_url,qris_payload,payment_instructions,...safe}=o;
       return {...safe,can_archive:canArchive(o)&&!o.archived_at,can_cancel_unlinked:canCancelUnlinked(o)};
