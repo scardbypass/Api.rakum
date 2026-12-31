@@ -23,6 +23,12 @@ export function chooseMethod(requested,enabled){
  if(!methodById(requested)||!enabled.includes(requested))throw fail(409,'Pilih metode pembayaran yang tersedia.');
  return methodById(requested);
 }
+// The public checkout does not ask the buyer to choose a provider. Preserve the
+// merchant's saved QRIS preference where enabled, otherwise use an enabled channel.
+export function defaultCheckoutMethod(config){
+ const enabled=config.enabled_methods||[],preferred='qris_'+config.qris_provider;
+ return chooseMethod(enabled.includes(preferred)?preferred:enabled[0],enabled);
+}
 export function orderMethod(order,legacy){
  const id=order.checkout_method||(order.checkout_provider?'qris_'+order.checkout_provider:legacy?'qris_'+legacy:null);
  const m=methodById(id);
@@ -30,7 +36,7 @@ export function orderMethod(order,legacy){
  return m;
 }
 export function paymentBody(order,method){
- return {amount:order.amount,currency:'IDR',payment_method:method.code,provider:method.provider,merchant_reference_id:order.id};
+ return {amount:order.amount,currency:'IDR',payment_method:method.code,provider:method.provider,merchant_reference_id:order.id,metadata:{order_id:order.id}};
 }
 export function trustedPaymentUrl(value,qr=false){
  if(typeof value!=='string'||value.length>2048)return null;

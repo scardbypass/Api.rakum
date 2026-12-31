@@ -1,4 +1,4 @@
-import {chooseMethod,orderMethod,paymentBody,trustedPaymentUrl,paymentInstructions} from './payment-methods.js';
+import {chooseMethod,defaultCheckoutMethod,orderMethod,paymentBody,trustedPaymentUrl,paymentInstructions} from './payment-methods.js';
 import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,validatePaymentSettings,encryptSecret} from './payment-config.js';
 import {db,rows} from './db.js';
 import {canArchive,changeArchive} from './license-archive.js';
@@ -136,7 +136,7 @@ export function registerLicenses(app,{auth,admin}) {
     if(existing){if(String(existing.user_id)!==String(req.account.id)||existing.plan_id!==plan_id)throw fail(409,'ID pesanan sudah digunakan')}
     else{
       if(config.mode!=='bayargo'||!config.secret)throw fail(503,'Pembayaran BayarGo belum diaktifkan');
-      const method=chooseMethod(method_id,config.enabled_methods);
+      const method=method_id===undefined?defaultCheckoutMethod(config):chooseMethod(method_id,config.enabled_methods);
       // Snapshot price and duration on the server, only for enabled plans.
       await expireDueUnlinked(rows,running,{userId:req.account.id});
       await reserveLicenseOrder(db,req.account.id,id,plan_id,method);

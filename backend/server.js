@@ -6,6 +6,7 @@ import {resolveCategoryArea} from './catalog.js';
 import {publicCatalog} from './public-catalog.js';
 import {profileFields,trialSetting,TRIAL_DAYS} from './profile.js';
 import {registerLicenses} from './licenses.js';
+import {ensurePaymentSchema} from './payment-schema.js';
 import {configOf,probe,monthQuota,validateSourceConfig} from './adapter.js';
 import Fastify from 'fastify';import jwt from '@fastify/jwt';import rate from '@fastify/rate-limit';import argon2 from 'argon2';import {createHash,randomBytes} from 'node:crypto';import {createClient} from 'redis';import {rows,db} from './db.js';
 const app=Fastify({logger:{redact:['req.headers.authorization','req.headers.cookie','req.body.password','req.body.secret_key','res.headers["set-cookie"]']}});if((process.env.JWT_SECRET||'').length<32||process.env.JWT_SECRET.startsWith('CHANGE_'))throw Error('JWT_SECRET too short');await app.register(jwt,{secret:process.env.JWT_SECRET,sign:{algorithm:'HS256'},verify:{algorithms:['HS256']}});await app.register(rate,{max:60,timeWindow:'1 minute'});const redis=createClient({url:process.env.REDIS_URL});redis.on('error',e=>app.log.error(e));await redis.connect();const hash=s=>createHash('sha256').update(s).digest('hex');const fail=(code,message)=>Object.assign(new Error(message),{statusCode:code});
@@ -58,7 +59,17 @@ app.delete('/api/v1/admin/catalog/:table/:id',{preHandler:admin},async req=>{con
 app.get('/api/v1/admin/source-info',{preHandler:admin},async()=>({enabled:process.env.SOURCE_ENABLED==='true',hosts:(process.env.SOURCE_HOSTS||'').split(',').map(x=>x.trim()).filter(Boolean)}));
 app.post('/api/v1/admin/source-test',{preHandler:admin},async req=>{const {config,slug,uid,start,end}=req.body||{};if(!/^\d{4}-\d{2}-\d{2}$/.test(start||'')||!/^\d{4}-\d{2}-\d{2}$/.test(end||''))throw fail(400,'Parameter tidak valid');const a=new Date(start+'T00:00:00Z'),b=new Date(end+'T00:00:00Z');if(!Number.isFinite(+a)||!Number.isFinite(+b)||a.toISOString().slice(0,10)!==start||b.toISOString().slice(0,10)!==end||b<a||b-a>29*86400000)throw fail(400,'Rentang tanggal tidak valid');let cfg;try{cfg=validateSourceConfig(config)}catch(e){throw fail(400,e.message)}if(cfg.adapter==='ayo'&&!uid)throw fail(400,'UID loket wajib untuk Ayo Taman Nasional');const t=performance.now();try{return {result:await probe(cfg,{slug,uid,start,end}),elapsed_ms:Math.round(performance.now()-t)}}catch(e){throw fail(502,e.message)}});
 registerWhatsApp(app,{auth,admin,rows,redis,listDestinations,listRoutes,getQuota,paid});
-registerLicenses(app,{auth,admin});
+try{const added=await ensurePaymentSchema(rows);if(added)app.log.info({added},'Payment schema updated')}catch(e){app.log.warn({code:e.code},'Payment schema migration required; apply migrations 024 and 025 as database admin')}
+await app.register(async function paymentRoutes(scope){
+  scope.setErrorHandler((error,req,reply)=>{
+    if(error.code==='ER_BAD_FIELD_ERROR'||error.code==='ER_NO_SUCH_TABLE'){
+      req.log.warn({code:error.code},'Payment schema incomplete');
+      return reply.code(503).send({message:'Database pembayaran belum diperbarui. Admin perlu menjalankan migrasi 024 dan 025.'});
+    }
+    return reply.send(error);
+  });
+  registerLicenses(scope,{auth,admin});
+});
 registerTiketSync(app,{admin,db,rows});
 app.get('/health',async()=>({ok:true}));
 await app.listen({host:'127.0.0.1',port:Number(process.env.PORT)||3118});

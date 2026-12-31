@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PAYMENT_METHODS,methodById,validMethods,decodeMethods,chooseMethod,orderMethod,paymentBody,paymentInstructions,trustedPaymentUrl} from '../payment-methods.js';
+import {PAYMENT_METHODS,methodById,validMethods,decodeMethods,chooseMethod,defaultCheckoutMethod,orderMethod,paymentBody,paymentInstructions,trustedPaymentUrl} from '../payment-methods.js';
 import {verifiedPayment,cancelPendingPayment} from '../bayargo.js';
 import {resolvePaymentSettings,validatePaymentSettings,publicPaymentSettings,adminPaymentSettings} from '../payment-config.js';
 import {reserveLicenseOrder,applyPayment} from '../licenses.js';
@@ -12,7 +12,7 @@ test('all seven documented channels use exact API mappings and reject mismatched
  assert.equal(PAYMENT_METHODS.length,7);
  for(const m of PAYMENT_METHODS){
   const order={...base,checkout_method:m.id};
-  assert.deepEqual(paymentBody(order,m),{amount:100000,currency:'IDR',payment_method:m.code,provider:m.provider,merchant_reference_id:id});
+  assert.deepEqual(paymentBody(order,m),{amount:100000,currency:'IDR',payment_method:m.code,provider:m.provider,merchant_reference_id:id,metadata:{order_id:id}});
   const p={...response,payment_method_code:m.code,provider:m.provider};
   assert.equal(verifiedPayment(order,p),p);
   for(const change of [{provider:'wrong'},{payment_method_code:'wrong'},{amount:99999},{merchant_reference_id:'other'},{currency:'USD'},{total_amount:2147483648}])assert.throws(()=>verifiedPayment(order,{...p,...change}));
@@ -90,4 +90,10 @@ test('verified non-QRIS payment activates exactly once, only after detail confir
  const p={...response,payment_method_code:'bca_va',provider:'gopay_va'};
  await applyPayment(current,p,{detail:false,pool});assert.equal(extension,0);
  await applyPayment(current,p,{pool});await applyPayment(current,p,{pool});assert.equal(extension,30);
+});
+
+test('default checkout preserves saved Mandiri, never chooses a disabled method',()=>{
+ assert.equal(defaultCheckoutMethod({qris_provider:'mandiri',enabled_methods:['qris_mandiri','qris_gopay']}).id,'qris_mandiri');
+ assert.equal(defaultCheckoutMethod({qris_provider:'gopay',enabled_methods:['qris_mandiri']}).id,'qris_mandiri');
+ assert.throws(()=>defaultCheckoutMethod({qris_provider:'gopay',enabled_methods:[]}));
 });

@@ -41,14 +41,19 @@ function Payment({order,onCheck,onResume,onCancel,busy,enabled}){
   </section>
 }
 export function Licenses({api,refreshProfile,daysLeft,accountId}){
-  const [plans,P]=useState([]),[enabled,En]=useState(false),[mode,Mode]=useState('off'),[manualPhone,MP]=useState(null),[orders,O]=useState([]),[selected,S]=useState(null),[error,E]=useState(''),[busy,B]=useState(false),[initial,I]=useState(true),[methods,Methods]=useState([]),[chosen,Choose]=useState(null),[methodId,MethodId]=useState('');
-  const lock=useRef(false);const idRef=useRef(null);const pickerRef=useRef(null);
-  useEffect(()=>{if(chosen)pickerRef.current?.scrollIntoView({behavior:'smooth',block:'start'})},[chosen]);
+  const [plans,P]=useState([]),[enabled,En]=useState(false),[mode,Mode]=useState('off'),[manualPhone,MP]=useState(null),[orders,O]=useState([]),[selected,S]=useState(null),[error,E]=useState(''),[busy,B]=useState(false),[initial,I]=useState(true);
+  const lock=useRef(false);const idRef=useRef(null);
   const storageKey='vista_checkout_'+accountId;
   function remember(value){idRef.current=value;try{if(value)sessionStorage.setItem(storageKey,JSON.stringify(value));else sessionStorage.removeItem(storageKey)}catch{}}
   function remembered(){if(idRef.current)return idRef.current;try{return JSON.parse(sessionStorage.getItem(storageKey)||'null')}catch{return null}}
 
-  async function load(){const [p,o]=await Promise.all([api('plans'),api('license/orders')]);P(p.plans);Methods(p.methods||[]);En(p.enabled);Mode(p.mode|| (p.enabled?'bayargo':'off'));MP(p.manual_phone);O(o);S(old=>selectCurrentInvoice(o,old));const saved=remembered();if(saved){const found=o.find(x=>x.id===saved.id);if(found){S(found);remember(null)}}return o}
+  async function load(){
+    const [pr,or]=await Promise.allSettled([api('plans'),api('license/orders')]);
+    if(pr.status==='fulfilled'){const p=pr.value;P(p.plans);En(p.enabled);Mode(p.mode||(p.enabled?'bayargo':'off'));MP(p.manual_phone)}
+    if(or.status==='fulfilled'){const o=or.value;O(o);S(old=>selectCurrentInvoice(o,old));const saved=remembered();if(saved){const found=o.find(x=>x.id===saved.id);if(found){S(found);remember(null)}}}
+    if(pr.status==='rejected')throw pr.reason;if(or.status==='rejected')throw or.reason;
+    return or.value;
+  }
   useEffect(()=>{load().catch(e=>E(e.message)).finally(()=>I(false))},[]);
   async function task(fn){if(lock.current)return;lock.current=true;B(true);E('');try{await fn()}catch(e){E(e.message);try{await load()}catch{}}finally{lock.current=false;B(false)}}
   function openCheckout(result){
@@ -59,9 +64,8 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
   async function check(order,{open=false}={}){const result=await api('license/orders/'+order.id+'/check',{});S(result);if(open&&openCheckout(result))return;if(result.status==='paid')await refreshProfile();await load()}
   function choosePlan(plan){
     const pending=orders.find(o=>o.plan_id===plan.id&&o.status==='pending');
-    if(pending){Choose(null);S(pending);if(pending.provider_id)task(()=>check(pending,{open:true}));else task(()=>create(plan.id,pending.id));return}
-    if(methods.length===1){task(()=>create(plan.id,undefined,methods[0].id));return}
-    Choose(plan);MethodId('');
+    if(pending){S(pending);if(pending.provider_id)task(()=>check(pending,{open:true}));else task(()=>create(plan.id,pending.id));return}
+    task(()=>create(plan.id));
   }
   useEffect(()=>{if(selected?.status!=='pending'||!selected?.provider_id)return;const timer=setInterval(()=>{if(!document.hidden)task(()=>check(selected))},15000);return()=>clearInterval(timer)},[selected?.id,selected?.status,selected?.provider_id]);
   // Wake once at the earliest local checkout deadline; no constant polling when idle.
@@ -82,16 +86,15 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
     document.addEventListener('visibilitychange',arm);arm();
     return()=>{active=false;clearTimeout(timer);document.removeEventListener('visibilitychange',arm)};
   },[orders]);
-  async function create(planId,orderId,method){
+  async function create(planId,orderId){
     const pending=orders.find(o=>o.plan_id===planId&&o.status==='pending');
     if(!orderId&&pending){S(pending);return}
     const previous=remembered();
     const id=orderId||(previous?.plan_id===planId?previous.id:crypto.randomUUID());
-    if(!orderId&&previous?.plan_id===planId&&previous?.method_id&&previous.method_id!==method)throw Error('Checkout sebelumnya belum dipastikan. Pilih '+(methods.find(m=>m.id===previous.method_id)?.label||'metode sebelumnya')+' untuk melanjutkan.');
-    const selectedMethod=orderId?undefined:previous?.plan_id===planId&&previous?.method_id?previous.method_id:method;
+    // Reuse a previously persisted request ID and explicit method from older clients.
+    const selectedMethod=orderId?undefined:previous?.plan_id===planId?previous?.method_id:undefined;
     remember({id,plan_id:planId,method_id:selectedMethod});
     const result=await api('license/orders',{plan_id:planId,id,...(selectedMethod?{method_id:selectedMethod}:{})});
-    Choose(null);
     remember(null);S(result.archived_at?null:result);
     if(openCheckout(result))return
     await load();if(result.status==='paid')await refreshProfile();if(result.archived_at)E('Invoice lama sudah diarsipkan. Pilih paket lagi untuk pembayaran baru.');else if(localExpired(result))E('Checkout lama kedaluwarsa. Pilih paket lagi untuk pembayaran baru.');
@@ -99,11 +102,11 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
   return <><div className="page-title"><h1>Lisensi Vista API</h1><p>Aktifkan atau perpanjang akses kalender dan API.</p></div>
     <div className="license-card"><small>Masa aktif akun</small><strong>{daysLeft} hari</strong><span>{daysLeft?'Lisensi aktif':'Lisensi belum aktif'}</span></div>
     <Alert error={error}/>{initial?<p className="empty-state">Memuat paket…</p>:<>
-    {mode==='manual'?<p className="source-note">Pembayaran manual melalui WhatsApp admin. Masa aktif diperpanjang setelah admin mengonfirmasi pembayaran.</p>:!enabled&&<p className="notice">Pembayaran belum diaktifkan oleh admin.</p>}
+    {mode==='manual'?<p className="source-note">Pembayaran manual melalui WhatsApp admin. Masa aktif diperpanjang setelah admin mengonfirmasi pembayaran.</p>:!enabled&&!error&&<p className="notice">Pembayaran belum diaktifkan oleh admin.</p>}
     <div className="section-title"><h2>Pilih paket</h2></div>
     <div className="plan-grid">{plans.map(p=><section key={p.id} className="glass card plan-card"><small>Lisensi Vista API</small><h2>{p.days===30?'1 bulan':p.days===90?'3 bulan':p.days===180?'6 bulan':p.days===365?'1 tahun':p.days+' hari'}</h2><strong>{rupiah(p.price)}</strong><p className="muted">{p.days} hari akses</p>{mode==='manual'&&manualPhone?<a className="primary pay-link" href={'https://wa.me/'+manualPhone+'?text='+encodeURIComponent('Halo Admin Vista API, saya ingin membeli lisensi '+p.days+' hari seharga '+rupiah(p.price)+'. Mohon informasi pembayaran.')} target="_blank" rel="noopener noreferrer">Hubungi admin</a>:<button className="primary" disabled={busy||!enabled} onClick={()=>choosePlan(p)}>{orders.some(o=>o.plan_id===p.id&&o.status==='pending')?'Lihat pembayaran':'Beli lisensi'}</button>}</section>)}</div>
     {!plans.length&&<p className="empty-state">Belum ada paket yang tersedia.</p>}</>}
-    {chosen&&<section ref={pickerRef} className="glass card method-picker"><h2>Pilih metode pembayaran</h2><p className="muted">{chosen.days} hari · {rupiah(chosen.price)}</p>{methods.map(m=><label key={m.id} className={'method-option '+(methodId===m.id?'selected':'')}><span>{m.label}</span><input type="radio" name="checkout-method" checked={methodId===m.id} onChange={()=>MethodId(m.id)}/></label>)}<small>Biaya dan total pembayaran akhir mengikuti invoice BayarGo.</small><button className="primary" disabled={busy||!methods.some(m=>m.id===methodId)} onClick={()=>task(()=>create(chosen.id,undefined,methodId))}>Lanjut ke BayarGo</button><button className="secondary" disabled={busy} onClick={()=>Choose(null)}>Kembali</button></section>}
+
     {selected&&<Payment order={selected} busy={busy} enabled={enabled} onCheck={()=>task(()=>check(selected,{open:!hostedCheckoutUrl(selected)}))} onResume={()=>task(()=>create(selected.plan_id,selected.id))} onCancel={()=>{if(confirm('Batalkan pembayaran ini? Jika sudah lunas, pembayaran tidak akan dibatalkan.'))task(async()=>{const result=await api('license/orders/'+selected.id+'/cancel',{});S(result);await load();if(result.status==='paid')await refreshProfile()})}}/>}
     <div className="section-title"><h2>Riwayat pembayaran</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{await load();await refreshProfile()})}><RefreshCw size={15}/> Refresh</button></div>
     <section className="glass card order-list">{orders.length?orders.map(o=><button className="order-row" key={o.id} onClick={()=>S(o)}><span><b>{o.days} hari · {rupiah(o.total_amount??o.amount)}</b><small>{invoiceMethodLabel(o)} · {date(o.created_at)}</small>{(o.expires_at||o.checkout_expires_at)&&<small>Batas: {date(o.expires_at||o.checkout_expires_at)} WIB</small>}</span><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{labelFor(o)}</span></button>):<p className="muted">Belum ada transaksi.</p>}</section>
@@ -115,7 +118,7 @@ export function AdminLicenses({api}){
   const filtered=orders.filter(o=>(filter==='all'||o.status===filter)&&[o.id,o.provider_id,o.name,o.email].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const eligible=filtered.filter(o=>view==='archived'?!!o.archived_at:o.can_archive);
   const picked=eligible.filter(o=>selected.includes(o.id)).map(o=>o.id);
-  async function load(next=view){const [p,o]=await Promise.all([api('admin/plans'),api('admin/license/orders?archive='+next)]);P(p);O(o);V(next);Select([])}
+  async function load(next=view){const [p,o]=await Promise.allSettled([api('admin/plans'),api('admin/license/orders?archive='+next)]);if(p.status==='fulfilled')P(p.value);if(o.status==='fulfilled'){O(o.value);V(next);Select([])}if(p.status==='rejected')throw p.reason;if(o.status==='rejected')throw o.reason}
   useEffect(()=>{B(true);load().catch(e=>E(e.message)).finally(()=>B(false))},[]);
   async function task(fn,next=view){B(true);E('');Notice('');try{await fn();await load(next)}catch(e){E(e.message)}finally{B(false)}}
   function archive(ids,action){
