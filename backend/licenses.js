@@ -2,7 +2,7 @@ import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,valida
 import {db,rows} from './db.js';
 import {canArchive,changeArchive} from './license-archive.js';
 import {canCancelUnlinked,cancelUnlinked,UNLINKED_WAIT_MS,expireUnlinked,expireDueUnlinked,checkoutDeadlineSql} from './license-unlinked.js';
-import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry,cancelPendingPayment} from './bayargo.js';
+import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry,cancelPendingPayment,qrisPaymentBody,qrisProvider} from './bayargo.js';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,archived_at,UTC_TIMESTAMP(3) AS server_time,'+checkoutDeadlineSql;
@@ -62,7 +62,7 @@ async function reconcile(order,{create=false,config,explicit=false,automatic=fal
       if(automatic)await cancelPendingPayment(order,{secret:settings.secret,apply:applyPayment,automatic:true});
       else{const p=await gatewayRequest('/payments/'+encodeURIComponent(order.provider_id),{secret:settings.secret});await applyPayment(order,p);}
     }else if(create){
-      const p=await gatewayRequest('/payments',{method:'POST',key:order.id,secret:settings.secret,body:{amount:order.amount,currency:'IDR',payment_method:'qris',merchant_reference_id:order.id}});
+      const p=await gatewayRequest('/payments',{method:'POST',key:order.id,secret:settings.secret,body:qrisPaymentBody(order)});
       await applyPayment(order,p,{detail:false});
       // Keep the provider ID even if detail verification fails after creation.
       if(nextStatus(p.status)==='paid'){
@@ -100,6 +100,7 @@ export function registerLicenses(app,{auth,admin}) {
     if(existing){if(String(existing.user_id)!==String(req.account.id)||existing.plan_id!==plan_id)throw fail(409,'ID pesanan sudah digunakan')}
     else{
       if(config.mode!=='bayargo'||!config.secret)throw fail(503,'Pembayaran BayarGo belum diaktifkan');
+      qrisProvider();
       // Snapshot price and duration on the server, only for enabled plans.
       const r=await rows('INSERT IGNORE INTO license_orders (id,user_id,plan_id,days,amount,created_at) SELECT ?,?,id,days,price,UTC_TIMESTAMP() FROM plans WHERE id=? AND active=1',[id,req.account.id,plan_id]);
       if(!r.affectedRows){const [found]=await rows('SELECT id FROM license_orders WHERE id=?',[id]);if(!found)throw fail(404,'Paket tidak tersedia')}

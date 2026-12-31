@@ -2,6 +2,15 @@
 const BASE = 'https://api.bayargo.id';
 const fail = (statusCode, message) => Object.assign(new Error(message), {statusCode});
 export const gatewayEnabled = () => process.env.BAYARGO_ENABLED === 'true' && !!process.env.BAYARGO_SECRET_KEY;
+// QRIS requires an explicit provider. GoPay is the default because the
+// existing cancellation flow supports it. Merchant availability may differ.
+export function qrisProvider(value=process.env.BAYARGO_QRIS_PROVIDER||'gopay') {
+  if(!['gopay','shopeepay','mandiri'].includes(value))throw fail(409,'Provider QRIS BayarGo tidak valid. Hubungi admin.');
+  return value;
+}
+export function qrisPaymentBody(order,provider=qrisProvider()) {
+  return {amount:order.amount,currency:'IDR',payment_method:'qris',provider:qrisProvider(provider),merchant_reference_id:order.id};
+}
 export function validatePlan(body) {
   const {days,price,active} = body || {};
   if (!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(price)||price<1||price>100000000||typeof active!=='boolean') throw fail(400,'Durasi, harga atau status paket tidak valid');
@@ -71,6 +80,8 @@ export async function gatewayRequest(path,{method='GET',body,key,secret,fetcher=
       let detail={};try{detail=gatewayDiagnostic(await response.json(),credential)}catch{}
       const reference=body?.merchant_reference_id;
       console.warn(JSON.stringify({event:'bayargo.request_failed',upstream_status:response.status,operation:method==='POST'?(path==='/payments'?'create':'cancel'):'detail',...(typeof reference==='string'&&/^[0-9a-f-]{36}$/i.test(reference)?{invoice_id:reference}:{}),...detail}));
+      if(detail.code==='payment_method_unavailable')throw fail(409,'Provider QRIS BayarGo sedang tidak tersedia. Hubungi admin atau coba lagi nanti dengan pesanan yang sama.');
+      if(detail.code==='provider_required')throw fail(409,'Provider QRIS wajib dikirim ke BayarGo. Hubungi admin untuk memeriksa konfigurasi.');
       throw fail(response.status===409?409:502,messages[response.status]||'BayarGo HTTP '+response.status+'. Coba cek pesanan yang sama.');
     }
     const result=await response.json();

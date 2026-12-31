@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validatePlan,verifiedPayment,nextStatus,safeHttps,gatewayRequest} from '../bayargo.js';
+import {validatePlan,verifiedPayment,nextStatus,safeHttps,gatewayRequest,qrisProvider,qrisPaymentBody} from '../bayargo.js';
 const order={id:'389d8032-4fb8-401f-aab6-a8810dfd9b5a',amount:100000};
 const payment={id:'a56a258a-c67e-48bb-aa67-1f415073dba9',merchant_reference_id:order.id,amount:100000,total_amount:101000,currency:'IDR',payment_method_code:'qris',status:'paid'};
 test('admin validates typed package and allows disabling',()=>{assert.deepEqual(validatePlan({days:30,price:100000,active:false}),{days:30,price:100000,active:false});for(const b of [{days:0,price:100000,active:true},{days:30,price:-1,active:true},{days:30,price:1,active:'false'}])assert.throws(()=>validatePlan(b))});
@@ -25,4 +25,27 @@ test('409 conflict preserves the original invoice and logs sanitized provider re
 });
 test('non-JSON 409 still reports a conflict without replacing idempotency key',async()=>{
  await assert.rejects(gatewayRequest('/payments',{method:'POST',key:order.id,secret:'sk_mock_only',fetcher:async()=>({ok:false,status:409,json:async()=>{throw Error('not JSON')}})}),{statusCode:409});
+});
+test('QRIS checkout always includes a valid explicit provider, preserving invoice reference',async()=>{
+ for(const provider of ['gopay','shopeepay','mandiri']){
+  const body=qrisPaymentBody(order,provider);
+  assert.deepEqual(body,{amount:100000,currency:'IDR',payment_method:'qris',provider,merchant_reference_id:order.id});
+  await gatewayRequest('/payments',{method:'POST',key:order.id,secret:'sk_mock',body,fetcher:async(_,options)=>{
+   assert.equal(JSON.parse(options.body).provider,provider);assert.equal(options.headers['Idempotency-Key'],order.id);
+   return {ok:true,json:async()=>({payment})};
+  }});
+ }
+ assert.throws(()=>qrisProvider('unknown'),{statusCode:409});
+ const previous=process.env.BAYARGO_QRIS_PROVIDER;
+ try{delete process.env.BAYARGO_QRIS_PROVIDER;assert.equal(qrisPaymentBody(order).provider,'gopay');process.env.BAYARGO_QRIS_PROVIDER='mandiri';assert.equal(qrisPaymentBody(order).provider,'mandiri');}
+ finally{if(previous===undefined)delete process.env.BAYARGO_QRIS_PROVIDER;else process.env.BAYARGO_QRIS_PROVIDER=previous;}
+});
+test('provider errors are actionable conflicts and do not trigger replacement invoice or retry',async()=>{
+ for(const [status,code,expected] of [[400,'provider_required','wajib'],[409,'payment_method_unavailable','tidak tersedia']]){
+  let calls=0;
+  await assert.rejects(gatewayRequest('/payments',{method:'POST',key:order.id,secret:'sk_mock',body:qrisPaymentBody(order,'gopay'),fetcher:async()=>{
+   calls++;return {ok:false,status,json:async()=>({error:{code,message:'private upstream message'}})};
+  }}),e=>e.statusCode===409&&e.message.includes(expected)&&!e.message.includes('private upstream'));
+  assert.equal(calls,1);
+ }
 });
