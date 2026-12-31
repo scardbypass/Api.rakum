@@ -148,3 +148,8 @@ input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#2475e5;margi
 .invoice-bulk input[type=checkbox],.invoice-select input[type=checkbox]{width:17px!important;height:17px!important;min-height:0;padding:0;accent-color:#2376d9;flex:none}
 .invoice-row .admin-payment-actions button{display:flex;align-items:center;justify-content:center;gap:5px}
 .invoice-row .invoice-select{margin-bottom:4px}
+.invoice-close-form{margin:6px 0 16px;padding:14px;border:1px solid rgba(120,140,165,.3);border-radius:16px}
+.invoice-close-form .invoice-reference{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.invoice-reference code{overflow-wrap:anywhere;min-width:0;flex:1;font-size:.75rem}
+.invoice-close-form .invoice-confirm{display:flex;align-items:flex-start;gap:10px;font-weight:500;line-height:1.45}
+.invoice-close-form .invoice-confirm input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;flex:none;margin-top:3px;accent-color:#2376d9}

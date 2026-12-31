@@ -453,3 +453,11 @@ Contoh body:
 ```
 
 Respons: `{"ok":true,"changed":1}`. Gunakan `"action":"restore"` untuk memulihkan. HTTP 400 untuk input tidak valid, 404 jika ID tidak ditemukan, 409 jika invoice tidak memenuhi syarat. Pending, lunas, refund dan status provider yang tidak konsisten tidak dapat diarsipkan. Operasi tidak menghapus data atau mengubah saldo/lisensi; invoice arsip tidak muncul dalam daftar riwayat pengguna. Rekonsiliasi yang menerima pembayaran/refund mengembalikan invoice ke daftar aktif.
+
+#### Menutup invoice lama tanpa ID pembayaran
+
+`POST /api/v1/admin/license/orders/:id/cancel-unlinked` (admin saja).
+Body: `{"verified_no_payment":true,"archive":true}`.
+Admin harus terlebih dahulu memeriksa merchant reference (UUID invoice) di dashboard BayarGo dan memastikan tidak ada transaksi pembayaran. Jika ada, gunakan endpoint pemulihan ID PG, lalu cek atau batalkan pembayaran lewat PG. Endpoint lokal hanya menerima invoice pending berumur minimal 15 menit tanpa ID/status provider, QR, tautan pembayaran atau paid_at. Tidak menghubungi PG dan tidak mengklaim status expired di PG.
+
+Respons: `{"ok":true,"status":"cancelled","archived":true}`. Dengan archive=false, invoice batal tetap muncul di riwayat dan dapat dihapus dari riwayat kemudian. HTTP 400 jika konfirmasi tidak lengkap, 404 jika tidak ditemukan, 409 jika tidak memenuhi syarat. Audit mencatat penutupan lokal dan arsip. ID pembayaran tetap bisa dipulihkan dari Arsip bila kemudian ditemukan; transaksi pending yang valid kembali aktif, pembayaran lunas diverifikasi dan menambah lisensi tepat satu kali.

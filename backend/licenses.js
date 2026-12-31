@@ -1,10 +1,11 @@
 import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,validatePaymentSettings,encryptSecret} from './payment-config.js';
 import {db,rows} from './db.js';
 import {canArchive,changeArchive} from './license-archive.js';
+import {canCancelUnlinked,cancelUnlinked,UNLINKED_WAIT_MS} from './license-unlinked.js';
 import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry,cancelPendingPayment} from './bayargo.js';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,UTC_TIMESTAMP(3) AS server_time';
+const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,archived_at,UTC_TIMESTAMP(3) AS server_time';
 const running = new Map();
 async function paymentConfig(){const [row]=await rows('SELECT * FROM payment_settings WHERE id=1');return resolvePaymentSettings(row)}
 async function orderById(id,userId) {
@@ -27,8 +28,10 @@ export async function applyPayment(order,payment,{detail=true,pool=db}={}) {
     } else {
       const incoming=nextStatus(p.status);
       // Checkout can reserve its provider ID, but only verified detail can activate.
-      const status=paymentTransition(locked.status,incoming,detail);
-      await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at),archived_at=IF(? IN (\'paid\',\'refunded\') OR ? IN (\'paid\',\'settled\',\'refunded\'),NULL,archived_at) WHERE id=?',[status,p.id,p.status,p.total_amount,safeHttps(p.payment_url),safeHttps(p.qris_image_url),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,paymentExpiry(p.expires_at),status,status,p.status,order.id]);
+      // A manually closed, unlinked invoice can be recovered if a real payment is later found.
+      const status=locked.status==='cancelled'&&!locked.provider_id&&detail&&incoming==='pending'
+        ?'pending':paymentTransition(locked.status,incoming,detail);
+      await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at),archived_at=IF(? IN (\'pending\',\'paid\',\'refunded\') OR ? IN (\'paid\',\'settled\',\'refunded\'),NULL,archived_at) WHERE id=?',[status,p.id,p.status,p.total_amount,safeHttps(p.payment_url),safeHttps(p.qris_image_url),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,paymentExpiry(p.expires_at),status,status,p.status,order.id]);
       if(status==='paid') await c.execute('UPDATE users SET expires_at=DATE_ADD(GREATEST(COALESCE(expires_at,UTC_TIMESTAMP()),UTC_TIMESTAMP()),INTERVAL ? DAY) WHERE id=?',[locked.days,locked.user_id]);
     }
     await c.commit();
@@ -43,11 +46,15 @@ export function paymentTransition(current,incoming,detail){
 async function reconcile(order,{create=false,config,explicit=false,automatic=false}={}) {
   if(running.has(order.id))return running.get(order.id);
   const job=(async()=>{
+    // Re-read under the per-order operation guard; never create a payment from a stale pending snapshot.
+    const [fresh]=await rows('SELECT * FROM license_orders WHERE id=?',[order.id]);
+    if(!fresh)throw fail(404,'Pesanan tidak ditemukan');
+    order=fresh;
     if(order.status!=='pending'&&(!explicit||!order.provider_id))return;
     const settings=config||await paymentConfig();
     if(!settings.secret)throw fail(503,'Kunci BayarGo tidak tersedia');
     if(create&&!order.provider_id&&settings.mode!=='bayargo')throw fail(503,'Pembayaran BayarGo dinonaktifkan');
-    if(create&&!order.provider_id&&Date.now()-new Date(order.created_at).getTime()>15*60*1000)throw fail(409,'Pesanan lama belum memiliki ID pembayaran. Hubungi admin untuk memeriksa transaksi merchant sebelum mencoba lagi.');
+    if(create&&!order.provider_id&&Date.now()-new Date(order.created_at).getTime()>=UNLINKED_WAIT_MS)throw fail(409,'Pesanan lama belum memiliki ID pembayaran. Hubungi admin untuk memeriksa transaksi merchant sebelum mencoba lagi.');
     if(order.provider_id){
       if(automatic)await cancelPendingPayment(order,{secret:settings.secret,apply:applyPayment,automatic:true});
       else{const p=await gatewayRequest('/payments/'+encodeURIComponent(order.provider_id),{secret:settings.secret});await applyPayment(order,p);}
@@ -129,8 +136,20 @@ export function registerLicenses(app,{auth,admin}) {
     const view=req.query?.archive??'active';
     const filters={active:'WHERE o.archived_at IS NULL',archived:'WHERE o.archived_at IS NOT NULL',all:''};
     if(!['active','archived','all'].includes(view))throw fail(400,'Filter arsip tidak valid');
-    const orders=await rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.created_at,o.expires_at,o.paid_at,o.archived_at,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id '+filters[view]+' ORDER BY o.created_at DESC LIMIT 200');
-    return orders.map(o=>({...o,can_archive:canArchive(o)&&!o.archived_at}));
+    const orders=await rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.created_at,o.expires_at,o.paid_at,o.archived_at,o.payment_url,o.qris_image_url,o.qris_payload,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id '+filters[view]+' ORDER BY o.created_at DESC LIMIT 200');
+    return orders.map(o=>{
+      const {payment_url,qris_image_url,qris_payload,...safe}=o;
+      return {...safe,can_archive:canArchive(o)&&!o.archived_at,can_cancel_unlinked:canCancelUnlinked(o)};
+    });
+  });
+  app.post('/api/v1/admin/license/orders/:id/cancel-unlinked',{preHandler:admin,config:{rateLimit:{max:6,timeWindow:'1 minute'}}},async req=>{
+    const id=req.params.id;
+    if(!uuid.test(id||''))throw fail(400,'ID invoice tidak valid');
+    // Serialize with checkout/reconciliation in the existing single API process.
+    while(running.has(id)){try{await running.get(id)}catch{}}
+    const job=cancelUnlinked(db,req.account.id,id,req.body);
+    running.set(id,job);
+    try{return await job}finally{running.delete(id)}
   });
   app.post('/api/v1/admin/license/orders/archive',{preHandler:admin,config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async req=>changeArchive(db,req.account.id,req.body));
   app.post('/api/v1/admin/license/orders/:id/check',{preHandler:admin,config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async req=>{

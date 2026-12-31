@@ -11,7 +11,7 @@ function fakePool({failExtend=false,initial={}}={}){
    beginTransaction:async()=>{snapshot={current:{...current},days}},
    execute:async(sql,args)=>{
      if(sql.startsWith('SELECT'))return [[{...current}]];
-     if(sql.startsWith('UPDATE license_orders SET status=')){current.status=args[0];current.provider_id=args[1];current.provider_status=args[2];current.expires_at=args[7]??current.expires_at;if(sql.includes("archived_at=IF")&&(["paid","refunded"].includes(args[9])||["paid","settled","refunded"].includes(args[10])))current.archived_at=null;return [{affectedRows:1}]}
+     if(sql.startsWith('UPDATE license_orders SET status=')){current.status=args[0];current.provider_id=args[1];current.provider_status=args[2];current.expires_at=args[7]??current.expires_at;if(sql.includes("archived_at=IF")&&(["pending","paid","refunded"].includes(args[9])||["paid","settled","refunded"].includes(args[10])))current.archived_at=null;return [{affectedRows:1}]}
      if(sql.startsWith('UPDATE license_orders SET provider_status=')){current.provider_status=args[0];current.expires_at=args[1]??current.expires_at;return [{affectedRows:1}]}
      if(sql.startsWith('UPDATE users')){if(failExtend)throw Error('DB write failed');days+=args[0];return [{affectedRows:1}]}
      assert.fail(sql);
@@ -68,4 +68,12 @@ test('late confirmed payment restores archived invoice and extends once',async()
  await applyPayment(order,payment,{pool:f.pool});
  assert.equal(f.state().current.archived_at,null);
  assert.equal(f.state().days,30);
+});
+
+test('recovered pending payment reopens a locally closed unlinked invoice',async()=>{
+ const f=fakePool({initial:{status:'cancelled',provider_id:null,archived_at:'2026-12-30'}});
+ await applyPayment(order,{...payment,status:'pending'},{pool:f.pool});
+ assert.equal(f.state().current.status,'pending');
+ assert.equal(f.state().current.archived_at,null);
+ assert.equal(f.state().days,0);
 });
