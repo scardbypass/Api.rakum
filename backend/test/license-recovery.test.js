@@ -77,3 +77,12 @@ test('recovered pending payment reopens a locally closed unlinked invoice',async
  assert.equal(f.state().current.archived_at,null);
  assert.equal(f.state().days,0);
 });
+
+test('late recovery from automatic local expiry reopens pending PG or fulfills verified paid once',async()=>{
+ const f=fakePool({initial:{status:'expired',provider_id:null}});
+ await applyPayment(order,{...payment,status:'pending'},{pool:f.pool});
+ assert.equal(f.state().current.status,'pending');
+ await applyPayment(order,payment,{pool:f.pool});
+ await applyPayment(order,payment,{pool:f.pool});
+ assert.equal(f.state().days,30);
+});

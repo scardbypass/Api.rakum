@@ -366,7 +366,7 @@ Respons create yang menyatakan paid/settled hanya menyimpan ID provider; aktivas
 memerlukan hasil GET detail yang cocok. Perpanjangan berada dalam transaksi DB
 bersama update status dan tidak diulang untuk pesanan lunas.
 Jika POST gagal tanpa ID provider, pengguna dapat melanjutkan ID pesanan yang sama
-dalam jendela aplikasi 15 menit (bukan jaminan masa berlaku idempotency dari provider).
+dalam jendela aplikasi 20 menit (bukan jaminan masa berlaku idempotency dari provider).
 Setelah itu admin harus mencocokkan merchant reference di dashboard merchant.
 Tidak ada retry POST otomatis oleh worker.
 
@@ -458,10 +458,15 @@ Respons: `{"ok":true,"changed":1}`. Gunakan `"action":"restore"` untuk memulihka
 
 `POST /api/v1/admin/license/orders/:id/cancel-unlinked` (admin saja).
 Body: `{"verified_no_payment":true,"archive":true}`.
-Admin harus terlebih dahulu memeriksa merchant reference (UUID invoice) di dashboard BayarGo dan memastikan tidak ada transaksi pembayaran. Jika ada, gunakan endpoint pemulihan ID PG, lalu cek atau batalkan pembayaran lewat PG. Endpoint lokal hanya menerima invoice pending berumur minimal 15 menit tanpa ID/status provider, QR, tautan pembayaran atau paid_at. Tidak menghubungi PG dan tidak mengklaim status expired di PG.
+Admin harus terlebih dahulu memeriksa merchant reference (UUID invoice) di dashboard BayarGo dan memastikan tidak ada transaksi pembayaran. Jika ada, gunakan endpoint pemulihan ID PG, lalu cek atau batalkan pembayaran lewat PG. Endpoint lokal hanya menerima invoice pending berumur minimal 20 menit tanpa ID/status provider, QR, tautan pembayaran atau paid_at. Tidak menghubungi PG dan tidak mengklaim status expired di PG.
 
 Respons: `{"ok":true,"status":"cancelled","archived":true}`. Dengan archive=false, invoice batal tetap muncul di riwayat dan dapat dihapus dari riwayat kemudian. HTTP 400 jika konfirmasi tidak lengkap, 404 jika tidak ditemukan, 409 jika tidak memenuhi syarat. Audit mencatat penutupan lokal dan arsip. ID pembayaran tetap bisa dipulihkan dari Arsip bila kemudian ditemukan; transaksi pending yang valid kembali aktif, pembayaran lunas diverifikasi dan menambah lisensi tepat satu kali.
 
 #### Diagnostik konflik BayarGo
 
 HTTP 409 dari BayarGo diteruskan sebagai HTTP 409 Vista dengan pesan aman; jangan mengganti UUID atau idempotency key secara otomatis. Log PM2 memuat event `bayargo.request_failed` dengan `upstream_status`, `operation`, `invoice_id` jika tersedia, serta kode/pesan provider yang dibatasi dan disunting. Respons mentah, header Authorization dan Secret Key tidak dikirim ke pengguna. Untuk menemukan transaksi yang mungkin sudah dibuat, periksa merchant reference di dashboard BayarGo dan pulihkan ID pembayaran yang cocok. Konflik saja tidak membuktikan invoice telah dibatalkan, kedaluwarsa, atau lunas.
+
+
+#### Batas checkout lokal 20 menit
+
+`checkout_expires_at` (UTC) pada respons invoice adalah batas checkout Vista saat tidak terdapat ID/status provider, QR, tautan pembayaran atau paid_at. Tidak menggantikan `expires_at` dari BayarGo. Setelah 20 menit, worker lokal setiap 30 detik dan pembacaan riwayat menutup invoice tanpa bukti pembayaran sebagai `expired`; status provider tetap null. Checkout tidak mengunci pembelian paket baru, dan invoice lama tetap tersedia untuk pemulihan ID PG/rekonsiliasi atau arsip admin. Status pembayaran provider yang sudah terhubung tetap menggunakan konfirmasi BayarGo. Jika invoice lama pernah dibayar, hubungi admin sebelum membeli lagi. Tidak ada pembayaran atau refund otomatis dari proses expiry lokal.

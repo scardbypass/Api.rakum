@@ -215,3 +215,6 @@ Upgrade: jalankan migrasi `022-whatsapp-bot.sql` dan instal dependency backend s
 Jalankan `mariadb travelslot < migrations/023-license-order-archive.sql` sebelum restart backend versi ini (instalasi baru menggunakan schema.sql). Di Admin → Lisensi → Transaksi lisensi, pilih invoice gagal, batal atau kedaluwarsa dan tekan **Arsipkan**. Invoice pending harus diperiksa/dibatalkan melalui BayarGo dahulu. Tab Arsip memungkinkan pemulihan satu atau banyak invoice. Invoice lunas/refund tidak dapat diarsipkan; perubahan tercatat di audit_logs. Data transaksi tidak dihapus.
 
 Invoice pending lama tanpa ID BayarGo: Admin → Lisensi → Transaksi lisensi → **Batalkan invoice**. Periksa merchant reference di dashboard BayarGo; jika tidak ada transaksi, konfirmasi lalu pilih **Batalkan & hapus**. Ini pembatalan lokal yang diaudit, bukan pembatalan PG. Bila ada ID pembayaran, gunakan Pulihkan ID PG. Tidak ada migrasi tambahan setelah 023.
+
+
+Checkout tanpa ID/QR pembayaran otomatis kedaluwarsa secara lokal setelah 20 menit (worker 30 detik serta refresh riwayat). Riwayat dan merchant reference tetap ada untuk rekonsiliasi; deadline/status pembayaran BayarGo tidak dipalsukan. Tidak perlu migrasi tambahan.

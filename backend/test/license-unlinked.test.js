@@ -44,3 +44,32 @@ test('a payment linked between UI display and cancel is rejected',async()=>{
   await assert.rejects(cancelUnlinked(f.pool,7,id,{verified_no_payment:true,archive:true},now),{statusCode:409});
   assert.equal(f.state().order.status,'pending');
 });
+
+test('local checkout expires exactly at 20 minutes only without payment evidence',async()=>{
+ const {UNLINKED_WAIT_MS,checkoutDeadlineSql}=await import('../license-unlinked.js');
+ assert.equal(UNLINKED_WAIT_MS,1200000);
+ assert.equal(canCancelUnlinked({...old,created_at:new Date(now-1199999)},now),false);
+ assert.equal(canCancelUnlinked({...old,created_at:new Date(now-1200000)},now),true);
+ assert.match(checkoutDeadlineSql,/INTERVAL 20 MINUTE/);
+});
+test('expiry sweep is scoped, skips inflight checkout and uses conditional update',async()=>{
+ const {expireDueUnlinked}=await import('../license-unlinked.js');
+ const inflight='a56a258a-c67e-48bb-aa67-1f415073dba9';
+ const running=new Map([[inflight,Promise.resolve()]]);
+ const calls=[];
+ const result=await expireDueUnlinked(async(sql,args)=>{
+   calls.push({sql,args});
+   if(sql.startsWith('SELECT'))return [{id:inflight},{id}];
+   assert.equal(running.has(inflight),true);
+   return {affectedRows:1};
+ },running,{userId:7});
+ assert.equal(result,1);assert.equal(calls.length,2);
+ assert.match(calls[0].sql,/user_id=\?/);assert.deepEqual(calls[0].args,[7]);
+ assert.deepEqual(calls[1].args,[id]);
+ for(const field of ["status='pending'","provider_id IS NULL","provider_status IS NULL","paid_at IS NULL","qris_payload IS NULL","payment_url IS NULL","INTERVAL 20 MINUTE"])assert.ok(calls[1].sql.includes(field));
+ assert.equal(running.has(id),false);
+});
+test('expiry update does not change status if gateway linked while selecting',async()=>{
+ const {expireDueUnlinked}=await import('../license-unlinked.js');
+ assert.equal(await expireDueUnlinked(async sql=>sql.startsWith('SELECT')?[{id}]:{affectedRows:0},new Map()),0);
+});

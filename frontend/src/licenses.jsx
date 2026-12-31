@@ -4,33 +4,37 @@ import {Clock3,Search,RefreshCw,Pencil,Plus,Archive,ArchiveRestore,Trash2,XCircl
 import {remainingSeconds,clockLabel} from './payment-clock.js';
 const rupiah=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 const status={pending:'Menunggu pembayaran',paid:'Lunas',failed:'Gagal',expired:'Kedaluwarsa',cancelled:'Dibatalkan',refunded:'Refund'};
-const staleUnlinked=(o,now=Date.now())=>o.status==='pending'&&!o.provider_id&&Number.isFinite(Date.parse(o.created_at))&&now-Date.parse(o.created_at)>=15*60*1000;
+const staleUnlinked=(o,now=Date.now())=>o.status==='pending'&&!o.provider_id&&Number.isFinite(Date.parse(o.created_at))&&now-Date.parse(o.created_at)>=20*60*1000;
+const localExpired=o=>o.status==='expired'&&!o.provider_id&&!o.provider_status;
+const labelFor=o=>localExpired(o)?'Kedaluwarsa (Vista)':status[o.status];
 const date=v=>v?new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}):'—';
 function Alert({error}){return error?<p role="alert" className="notice">{error}</p>:null}
 function Payment({order,onCheck,onResume,onCancel,busy,enabled}){
   const [qr,Q]=useState(''),[now,Now]=useState(Date.now);
   const clock=useRef({server:null,offset:0});
   if(clock.current.server!==order.server_time){const server=Date.parse(order.server_time);clock.current={server:order.server_time,offset:Number.isFinite(server)?server-Date.now():0}}
-  const remaining=remainingSeconds(order.expires_at,now+clock.current.offset),elapsed=remaining===0;
+  const localDeadline=!order.provider_id&&order.checkout_expires_at;
+  const deadline=localDeadline||order.expires_at;
+  const remaining=remainingSeconds(deadline,now+clock.current.offset),elapsed=remaining===0;
   const stale=staleUnlinked(order,now+clock.current.offset);
-  useEffect(()=>{Now(Date.now());if(order.status!=='pending')return;const timer=setInterval(()=>Now(Date.now()),1000);return()=>clearInterval(timer)},[order.id,order.status,order.expires_at,order.server_time]);
+  useEffect(()=>{Now(Date.now());if(order.status!=='pending')return;const timer=setInterval(()=>Now(Date.now()),1000);return()=>clearInterval(timer)},[order.id,order.status,deadline,order.server_time]);
   useEffect(()=>{let alive=true;Q('');if(order.qris_payload)QRCode.toDataURL(order.qris_payload,{width:300,margin:3}).then(url=>{if(alive)Q(url)}).catch(()=>{});return()=>{alive=false}},[order.qris_payload]);
   return <section className="glass card payment-card">
-    <div className="row between"><h2>Detail pembayaran</h2><span className={'status-pill '+(order.status==='paid'?'available':order.status==='pending'?'limited':'closed')}>{stale?'Perlu penutupan':status[order.status]}</span></div>
+    <div className="row between"><h2>Detail pembayaran</h2><span className={'status-pill '+(order.status==='paid'?'available':order.status==='pending'?'limited':'closed')}>{elapsed&&order.status==='pending'?'Batas waktu habis':labelFor(order)}</span></div>
     <p className="muted">{order.days} hari · BayarGo QRIS</p>
     <strong className="payment-total">{rupiah(order.total_amount??order.amount)}</strong>
     {order.total_amount!=null&&order.total_amount!==order.amount&&<p className="muted">Harga paket {rupiah(order.amount)} · selisih pembayaran {rupiah(order.total_amount-order.amount)}</p>}
     {order.status==='pending'&&<>
-    {order.expires_at&&remaining!==null?<div className={'payment-countdown '+(elapsed||remaining<=60?'urgent':'')}>
-      <span><Clock3 size={18}/> {elapsed?'Batas pembayaran terlewati':'Selesaikan pembayaran dalam'}</span>
-      <strong>{clockLabel(remaining)}</strong><small>Batas: {date(order.expires_at)} WIB</small>
-      {elapsed&&<p role="status">Sedang menunggu konfirmasi status BayarGo. Jangan bayar QR lama atau membuat pesanan baru sebelum status dipastikan.</p>}
+    {deadline&&remaining!==null?<div className={'payment-countdown '+(elapsed||remaining<=60?'urgent':'')}>
+      <span><Clock3 size={18}/> {elapsed?'Batas waktu terlewati':localDeadline?'Batas waktu checkout Vista':'Selesaikan pembayaran dalam'}</span>
+      <strong>{clockLabel(remaining)}</strong><small>Batas: {date(deadline)} WIB</small>
+      {elapsed&&<p role="status">{localDeadline?'Checkout akan ditutup otomatis. Menunggu pembaruan status.':'Sedang menunggu konfirmasi BayarGo. Jangan bayar QR lama sebelum status dipastikan.'}</p>}
     </div>:<p className="muted">Batas waktu pembayaran belum diterima dari BayarGo.</p>}
     {!elapsed&&<><div className="payment-qr">{(qr||order.qris_image_url)&&<img src={qr||order.qris_image_url} alt="Kode QRIS pembayaran" referrerPolicy="no-referrer"/>}</div>
     {order.payment_url&&<a className="primary pay-link" href={order.payment_url} target="_blank" rel="noopener noreferrer">Buka halaman pembayaran ↗</a>}</>}
-    {!order.provider_id?<><p className="muted">{stale?'Invoice lama belum terhubung ke BayarGo. Minta admin membatalkan invoice ini, lalu refresh riwayat untuk membeli paket baru.':'ID pembayaran belum diterima. Lanjutkan pesanan yang sama.'}</p>{!stale&&<button className="primary" disabled={busy||!enabled} onClick={onResume}>Lanjutkan pembayaran</button>}</>:<button className="secondary" disabled={busy} onClick={onCheck}>{busy?'Memeriksa…':'Cek status pembayaran'}</button>}
+    {!order.provider_id?<><p className="muted">{localDeadline?(elapsed?'Checkout lokal telah melewati 20 menit.':'QR belum diterima. Checkout Vista berlaku 20 menit sejak dibuat.'):(stale?'Invoice ini perlu diperiksa admin karena status BayarGo belum jelas.':'ID pembayaran belum diterima. Lanjutkan pesanan yang sama.')}</p>{!stale&&!elapsed&&<button className="primary" disabled={busy||!enabled} onClick={onResume}>Lanjutkan pembayaran</button>}</>:<button className="secondary" disabled={busy} onClick={onCheck}>{busy?'Memeriksa…':'Cek status pembayaran'}</button>}
     {order.provider_id&&<button className="danger-outline" disabled={busy} onClick={onCancel}>Batalkan pembayaran</button>}<small>Lisensi bertambah setelah pembayaran dikonfirmasi oleh BayarGo.</small></>}
-    {['expired','cancelled'].includes(order.status)&&<><p className="muted">{order.provider_id?'BayarGo mengonfirmasi pembayaran sudah tidak aktif. Jika sudah membayar, cek status terlebih dahulu.':'Invoice ditutup oleh admin. Jika sudah membayar, hubungi admin untuk rekonsiliasi.'} Jika belum membayar, pilih paket lagi.</p>{order.provider_id&&<button className="secondary" disabled={busy} onClick={onCheck}>Cek ulang status</button>}</>}
+    {['expired','cancelled'].includes(order.status)&&<><p className="muted">{order.provider_id?'BayarGo mengonfirmasi pembayaran sudah tidak aktif. Jika sudah membayar, cek status terlebih dahulu.':localExpired(order)?'Checkout Vista kedaluwarsa setelah 20 menit tanpa QR/ID pembayaran. Status PG belum dikonfirmasi. Jika sudah membayar, hubungi admin.':'Invoice ditutup oleh admin. Jika sudah membayar, hubungi admin untuk rekonsiliasi.'} Jika belum membayar, pilih paket lagi.</p>{order.provider_id&&<button className="secondary" disabled={busy} onClick={onCheck}>Cek ulang status</button>}</>}
     {order.status==='paid'&&<p className="payment-success">Pembayaran berhasil. Masa aktif bertambah {order.days} hari.</p>}
     <small className="muted">ID: {order.id}</small>
   </section>
@@ -47,6 +51,24 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
   async function task(fn){if(lock.current)return;lock.current=true;B(true);E('');try{await fn()}catch(e){E(e.message);try{await load()}catch{}}finally{lock.current=false;B(false)}}
   async function check(order){const result=await api('license/orders/'+order.id+'/check',{});S(result);if(result.status==='paid')await refreshProfile();await load()}
   useEffect(()=>{if(selected?.status!=='pending'||!selected?.provider_id)return;const timer=setInterval(()=>{if(!document.hidden)task(()=>check(selected))},15000);return()=>clearInterval(timer)},[selected?.id,selected?.status,selected?.provider_id]);
+  // Wake once at the earliest local checkout deadline; no constant polling when idle.
+  useEffect(()=>{
+    const pending=orders.filter(o=>o.status==='pending'&&!o.provider_id&&o.checkout_expires_at);
+    const remaining=pending.map(o=>Date.parse(o.checkout_expires_at)-Date.parse(o.server_time)).filter(Number.isFinite);
+    if(!remaining.length)return;
+    const due=Date.now()+Math.min(...remaining);let timer,active=true;
+    const arm=()=>{clearTimeout(timer);if(!active||document.hidden)return;
+      timer=setTimeout(async()=>{if(!active||document.hidden)return;
+        if(lock.current){timer=setTimeout(arm,5000);return}
+        await task(()=>load());
+        // If an in-flight gateway request or network error left the row unchanged,
+        // give it time; refreshed orders will replace this effect on success.
+        if(active)timer=setTimeout(arm,10000);
+      },Math.max(5000,due-Date.now()+500));
+    };
+    document.addEventListener('visibilitychange',arm);arm();
+    return()=>{active=false;clearTimeout(timer);document.removeEventListener('visibilitychange',arm)};
+  },[orders]);
   async function create(planId,orderId){
     const pending=orders.find(o=>o.plan_id===planId&&o.status==='pending');
     if(!orderId&&pending){S(pending);return}
@@ -54,7 +76,7 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
     const id=orderId||(previous?.plan_id===planId?previous.id:crypto.randomUUID());
     remember({id,plan_id:planId});
     const result=await api('license/orders',{plan_id:planId,id});
-    remember(null);S(result.archived_at?null:result);await load();if(result.status==='paid')await refreshProfile();if(result.archived_at)E('Invoice lama sudah dihapus dari riwayat. Pilih paket lagi untuk pembayaran baru.');
+    remember(null);S(result.archived_at?null:result);await load();if(result.status==='paid')await refreshProfile();if(result.archived_at)E('Invoice lama sudah dihapus dari riwayat. Pilih paket lagi untuk pembayaran baru.');else if(localExpired(result))E('Checkout lama kedaluwarsa. Pilih paket lagi untuk pembayaran baru.');
   }
   return <><div className="page-title"><h1>Lisensi Vista API</h1><p>Aktifkan atau perpanjang akses kalender dan API.</p></div>
     <div className="license-card"><small>Masa aktif akun</small><strong>{daysLeft} hari</strong><span>{daysLeft?'Lisensi aktif':'Lisensi belum aktif'}</span></div>
@@ -65,7 +87,7 @@ export function Licenses({api,refreshProfile,daysLeft,accountId}){
     {!plans.length&&<p className="empty-state">Belum ada paket yang tersedia.</p>}</>}
     {selected&&<Payment order={selected} busy={busy} enabled={enabled} onCheck={()=>task(()=>check(selected))} onResume={()=>task(()=>create(selected.plan_id,selected.id))} onCancel={()=>{if(confirm('Batalkan pembayaran ini? Jika sudah lunas, pembayaran tidak akan dibatalkan.'))task(async()=>{const result=await api('license/orders/'+selected.id+'/cancel',{});S(result);await load();if(result.status==='paid')await refreshProfile()})}}/>}
     <div className="section-title"><h2>Riwayat pembayaran</h2><button className="secondary" disabled={busy} onClick={()=>task(async()=>{await load();await refreshProfile()})}><RefreshCw size={15}/> Refresh</button></div>
-    <section className="glass card order-list">{orders.length?orders.map(o=><button className="order-row" key={o.id} onClick={()=>S(o)}><span><b>{o.days} hari · {rupiah(o.total_amount??o.amount)}</b><small>{date(o.created_at)}</small>{o.expires_at&&<small>Batas: {date(o.expires_at)} WIB</small>}</span><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{staleUnlinked(o)?'Perlu penutupan':status[o.status]}</span></button>):<p className="muted">Belum ada transaksi.</p>}</section>
+    <section className="glass card order-list">{orders.length?orders.map(o=><button className="order-row" key={o.id} onClick={()=>S(o)}><span><b>{o.days} hari · {rupiah(o.total_amount??o.amount)}</b><small>{date(o.created_at)}</small>{(o.expires_at||o.checkout_expires_at)&&<small>Batas: {date(o.expires_at||o.checkout_expires_at)} WIB</small>}</span><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{labelFor(o)}</span></button>):<p className="muted">Belum ada transaksi.</p>}</section>
   </>
 }
 export function AdminLicenses({api}){
@@ -90,7 +112,7 @@ export function AdminLicenses({api}){
     {notice&&<p role="status" className="payment-success">{notice}</p>}
     <div className="transaction-filters"><div className="admin-search"><Search size={18}/><input aria-label="Cari transaksi" placeholder="Nama, email, atau ID transaksi" value={query} onChange={e=>{Q(e.target.value);Select([])}}/></div><label>Status pembayaran<select value={filter} onChange={e=>{F(e.target.value);Select([])}}><option value="all">Semua status</option>{Object.entries(status).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label></div>
     {eligible.length>0&&<div className="invoice-bulk"><label><input type="checkbox" checked={picked.length>0&&picked.length===Math.min(eligible.length,100)} disabled={busy} onChange={e=>Select(e.target.checked?eligible.slice(0,100).map(o=>o.id):[])}/> Pilih {eligible.length>100?'100': 'semua'}</label><button className="secondary" disabled={busy||!picked.length} onClick={()=>archive(picked,view==='archived'?'restore':'archive')}>{view==='archived'?<ArchiveRestore size={16}/>:<Archive size={16}/>} {view==='archived'?'Pulihkan':'Hapus dari riwayat'} ({picked.length})</button></div>}
-    {filtered.length?filtered.map(o=><React.Fragment key={o.id}><div className="order-row invoice-row"><span>{(o.can_archive||o.archived_at)&&<label className="invoice-select"><input type="checkbox" aria-label={'Pilih invoice '+o.id} disabled={busy||(!selected.includes(o.id)&&selected.length>=100)} checked={selected.includes(o.id)} onChange={e=>Select(old=>e.target.checked?[...old,o.id]:old.filter(id=>id!==o.id))}/> Pilih invoice</label>}<b>{o.name} · {o.days} hari</b><small>{rupiah(o.total_amount??o.amount)} · {date(o.created_at)}</small><small>{o.expires_at?'Batas: '+date(o.expires_at)+' WIB':'Batas pembayaran belum diketahui'}</small><small>{o.provider_status==='refunded'?'Refund: perlu peninjauan admin':o.email}</small>{o.can_cancel_unlinked&&<small>Invoice lama tanpa ID PG</small>}{o.archived_at&&<small>Diarsipkan: {date(o.archived_at)} WIB</small>}</span><div className="admin-payment-actions"><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{staleUnlinked(o)?'Perlu penutupan':status[o.status]}</span>{o.provider_id?<button className="secondary" disabled={busy} onClick={()=>task(()=>api('admin/license/orders/'+o.id+'/check',{}))}>Cek PG</button>:['pending','cancelled','expired','failed'].includes(o.status)&&<button className="secondary" disabled={busy} onClick={()=>{Recover(o);Provider('')}}>Pulihkan ID PG</button>}{o.can_cancel_unlinked&&<button className="danger-outline" disabled={busy} onClick={()=>{Close(o);Verified(false);Hide(true)}}><XCircle size={15}/> Batalkan invoice</button>}{o.provider_id&&o.status==='pending'&&<button className="danger-outline" disabled={busy} onClick={()=>{if(confirm('Batalkan transaksi ini di BayarGo?'))task(async()=>{const r=await api('admin/license/orders/'+o.id+'/cancel',{});Notice(r.status==='paid'?'Pembayaran sudah lunas. Tidak dibatalkan.':r.status==='pending'?'Pembatalan belum dikonfirmasi PG.':'Status pembayaran: '+status[r.status])})}}>Batalkan PG</button>}{o.can_archive&&<button className="danger-outline" disabled={busy} onClick={()=>archive([o.id],'archive')}><Trash2 size={15}/> Hapus</button>}{o.archived_at&&<button className="secondary" disabled={busy} onClick={()=>archive([o.id],'restore')}><ArchiveRestore size={15}/> Pulihkan arsip</button>}</div></div>{close?.id===o.id&&<form className="plan-form invoice-close-form" onSubmit={e=>{e.preventDefault();task(async()=>{const result=await api('admin/license/orders/'+o.id+'/cancel-unlinked',{verified_no_payment:verified,archive:hide});Close(null);Notice(result.archived?'Invoice dibatalkan dan dihapus dari riwayat.':'Invoice dibatalkan.')})}}>
+    {filtered.length?filtered.map(o=><React.Fragment key={o.id}><div className="order-row invoice-row"><span>{(o.can_archive||o.archived_at)&&<label className="invoice-select"><input type="checkbox" aria-label={'Pilih invoice '+o.id} disabled={busy||(!selected.includes(o.id)&&selected.length>=100)} checked={selected.includes(o.id)} onChange={e=>Select(old=>e.target.checked?[...old,o.id]:old.filter(id=>id!==o.id))}/> Pilih invoice</label>}<b>{o.name} · {o.days} hari</b><small>{rupiah(o.total_amount??o.amount)} · {date(o.created_at)}</small><small>{o.expires_at?'Batas: '+date(o.expires_at)+' WIB':'Batas pembayaran belum diketahui'}</small><small>{o.provider_status==='refunded'?'Refund: perlu peninjauan admin':o.email}</small>{o.can_cancel_unlinked&&<small>Invoice lama tanpa ID PG</small>}{o.archived_at&&<small>Diarsipkan: {date(o.archived_at)} WIB</small>}</span><div className="admin-payment-actions"><span className={'status-pill '+(o.status==='paid'?'available':o.status==='pending'?'limited':'closed')}>{staleUnlinked(o)?'Perlu pemeriksaan':labelFor(o)}</span>{o.provider_id?<button className="secondary" disabled={busy} onClick={()=>task(()=>api('admin/license/orders/'+o.id+'/check',{}))}>Cek PG</button>:['pending','cancelled','expired','failed'].includes(o.status)&&<button className="secondary" disabled={busy} onClick={()=>{Recover(o);Provider('')}}>Pulihkan ID PG</button>}{o.can_cancel_unlinked&&<button className="danger-outline" disabled={busy} onClick={()=>{Close(o);Verified(false);Hide(true)}}><XCircle size={15}/> Batalkan invoice</button>}{o.provider_id&&o.status==='pending'&&<button className="danger-outline" disabled={busy} onClick={()=>{if(confirm('Batalkan transaksi ini di BayarGo?'))task(async()=>{const r=await api('admin/license/orders/'+o.id+'/cancel',{});Notice(r.status==='paid'?'Pembayaran sudah lunas. Tidak dibatalkan.':r.status==='pending'?'Pembatalan belum dikonfirmasi PG.':'Status pembayaran: '+status[r.status])})}}>Batalkan PG</button>}{o.can_archive&&<button className="danger-outline" disabled={busy} onClick={()=>archive([o.id],'archive')}><Trash2 size={15}/> Hapus</button>}{o.archived_at&&<button className="secondary" disabled={busy} onClick={()=>archive([o.id],'restore')}><ArchiveRestore size={15}/> Pulihkan arsip</button>}</div></div>{close?.id===o.id&&<form className="plan-form invoice-close-form" onSubmit={e=>{e.preventDefault();task(async()=>{const result=await api('admin/license/orders/'+o.id+'/cancel-unlinked',{verified_no_payment:verified,archive:hide});Close(null);Notice(result.archived?'Invoice dibatalkan dan dihapus dari riwayat.':'Invoice dibatalkan.')})}}>
     <h2>Batalkan invoice lama</h2><p className="muted">Periksa merchant reference berikut di dashboard BayarGo. Jika ada pembayaran, pulihkan ID PG terlebih dahulu.</p>
     <div className="invoice-reference"><code>{o.id}</code><button type="button" className="secondary" onClick={()=>navigator.clipboard.writeText(o.id).then(()=>Notice('ID invoice disalin')).catch(()=>Notice('Salin ID secara manual'))}>Salin ID</button></div>
     <label className="invoice-confirm"><input type="checkbox" required checked={verified} onChange={e=>Verified(e.target.checked)}/> Saya sudah memeriksa BayarGo dan tidak ada transaksi pembayaran untuk ID ini.</label>

@@ -1,11 +1,11 @@
 import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,validatePaymentSettings,encryptSecret} from './payment-config.js';
 import {db,rows} from './db.js';
 import {canArchive,changeArchive} from './license-archive.js';
-import {canCancelUnlinked,cancelUnlinked,UNLINKED_WAIT_MS} from './license-unlinked.js';
+import {canCancelUnlinked,cancelUnlinked,UNLINKED_WAIT_MS,expireUnlinked,expireDueUnlinked,checkoutDeadlineSql} from './license-unlinked.js';
 import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry,cancelPendingPayment} from './bayargo.js';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,archived_at,UTC_TIMESTAMP(3) AS server_time';
+const publicColumns='id,plan_id,days,amount,total_amount,status,provider_id,provider_status,payment_url,qris_image_url,qris_payload,created_at,expires_at,paid_at,archived_at,UTC_TIMESTAMP(3) AS server_time,'+checkoutDeadlineSql;
 const running = new Map();
 async function paymentConfig(){const [row]=await rows('SELECT * FROM payment_settings WHERE id=1');return resolvePaymentSettings(row)}
 async function orderById(id,userId) {
@@ -29,7 +29,7 @@ export async function applyPayment(order,payment,{detail=true,pool=db}={}) {
       const incoming=nextStatus(p.status);
       // Checkout can reserve its provider ID, but only verified detail can activate.
       // A manually closed, unlinked invoice can be recovered if a real payment is later found.
-      const status=locked.status==='cancelled'&&!locked.provider_id&&detail&&incoming==='pending'
+      const status=['cancelled','expired'].includes(locked.status)&&!locked.provider_id&&detail&&incoming==='pending'
         ?'pending':paymentTransition(locked.status,incoming,detail);
       await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at),archived_at=IF(? IN (\'pending\',\'paid\',\'refunded\') OR ? IN (\'paid\',\'settled\',\'refunded\'),NULL,archived_at) WHERE id=?',[status,p.id,p.status,p.total_amount,safeHttps(p.payment_url),safeHttps(p.qris_image_url),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,paymentExpiry(p.expires_at),status,status,p.status,order.id]);
       if(status==='paid') await c.execute('UPDATE users SET expires_at=DATE_ADD(GREATEST(COALESCE(expires_at,UTC_TIMESTAMP()),UTC_TIMESTAMP()),INTERVAL ? DAY) WHERE id=?',[locked.days,locked.user_id]);
@@ -54,7 +54,10 @@ async function reconcile(order,{create=false,config,explicit=false,automatic=fal
     const settings=config||await paymentConfig();
     if(!settings.secret)throw fail(503,'Kunci BayarGo tidak tersedia');
     if(create&&!order.provider_id&&settings.mode!=='bayargo')throw fail(503,'Pembayaran BayarGo dinonaktifkan');
-    if(create&&!order.provider_id&&Date.now()-new Date(order.created_at).getTime()>=UNLINKED_WAIT_MS)throw fail(409,'Pesanan lama belum memiliki ID pembayaran. Hubungi admin untuk memeriksa transaksi merchant sebelum mencoba lagi.');
+    if(create&&!order.provider_id&&Date.now()-new Date(order.created_at).getTime()>=UNLINKED_WAIT_MS){
+      if(await expireUnlinked(rows,order.id))return;
+      throw fail(409,'Checkout lama perlu diperiksa admin karena memiliki indikasi pembayaran.');
+    }
     if(order.provider_id){
       if(automatic)await cancelPendingPayment(order,{secret:settings.secret,apply:applyPayment,automatic:true});
       else{const p=await gatewayRequest('/payments/'+encodeURIComponent(order.provider_id),{secret:settings.secret});await applyPayment(order,p);}
@@ -85,7 +88,10 @@ async function cancelOrder(order){
 }
 export function registerLicenses(app,{auth,admin}) {
   app.get('/api/v1/plans',{preHandler:auth},async()=>({...publicPaymentSettings(await paymentConfig()),plans:await rows('SELECT id,days,price FROM plans WHERE active=1 ORDER BY days,id')}));
-  app.get('/api/v1/license/orders',{preHandler:auth},async req=>rows('SELECT '+publicColumns+' FROM license_orders WHERE user_id=? AND (archived_at IS NULL OR paid_at IS NOT NULL OR status IN (\'paid\',\'refunded\')) ORDER BY created_at DESC LIMIT 100',[req.account.id]));
+  app.get('/api/v1/license/orders',{preHandler:auth},async req=>{
+    await expireDueUnlinked(rows,running,{userId:req.account.id});
+    return rows('SELECT '+publicColumns+' FROM license_orders WHERE user_id=? AND (archived_at IS NULL OR paid_at IS NOT NULL OR status IN (\'paid\',\'refunded\')) ORDER BY created_at DESC LIMIT 100',[req.account.id]);
+  });
   app.post('/api/v1/license/orders',{preHandler:auth,config:{rateLimit:{max:6,timeWindow:'1 minute'}}},async req=>{
     const config=await paymentConfig();
     const {plan_id,id}=req.body||{};
@@ -104,6 +110,7 @@ export function registerLicenses(app,{auth,admin}) {
     return (await rows('SELECT '+publicColumns+' FROM license_orders WHERE id=?',[id]))[0];
   });
   app.post('/api/v1/license/orders/:id/check',{preHandler:auth,config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async req=>{
+    await expireDueUnlinked(rows,running,{userId:req.account.id});
     const order=await orderById(req.params.id,req.account.id);
     if(order.provider_id)await reconcile(order,{explicit:true});
     else if(order.status==='pending')throw fail(409,'ID pembayaran belum tersedia. Lanjutkan pesanan yang sama dari riwayat.');
@@ -133,6 +140,7 @@ export function registerLicenses(app,{auth,admin}) {
   app.post('/api/v1/admin/plans',{preHandler:admin},async req=>{const p=validatePlan(req.body);const r=await rows('INSERT INTO plans(days,price,active) VALUES(?,?,?)',[p.days,p.price,p.active]);return {id:r.insertId}});
   app.patch('/api/v1/admin/plans/:id',{preHandler:admin},async req=>{const p=validatePlan(req.body);const r=await rows('UPDATE plans SET days=?,price=?,active=? WHERE id=?',[p.days,p.price,p.active,req.params.id]);if(!r.affectedRows)throw fail(404,'Paket tidak ditemukan');return {ok:true}});
   app.get('/api/v1/admin/license/orders',{preHandler:admin},async req=>{
+    await expireDueUnlinked(rows,running);
     const view=req.query?.archive??'active';
     const filters={active:'WHERE o.archived_at IS NULL',archived:'WHERE o.archived_at IS NOT NULL',all:''};
     if(!['active','archived','all'].includes(view))throw fail(400,'Filter arsip tidak valid');
@@ -169,6 +177,14 @@ export function registerLicenses(app,{auth,admin}) {
     await rows('INSERT INTO audit_logs(actor_id,action,target) VALUES (?,?,?)',[req.account.id,'license.check',order.id]);
     return (await rows('SELECT '+publicColumns+' FROM license_orders WHERE id=?',[order.id]))[0];
   });
+  // Local checkout expiration is independent of gateway availability or slow network reconciliation.
+  let expiring=false;
+  const expiryTimer=setInterval(async()=>{
+    if(expiring)return;expiring=true;
+    try{await expireDueUnlinked(rows,running)}catch{app.log.warn('Local checkout expiration deferred')}finally{expiring=false}
+  },30000);
+  expiryTimer.unref();
+  app.addHook('onClose',async()=>clearInterval(expiryTimer));
   // Trusted server-to-server polling, independent of the user's browser.
   let polling=false;
   const timer=setInterval(async()=>{
