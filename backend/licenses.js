@@ -1,5 +1,6 @@
 import {resolvePaymentSettings,publicPaymentSettings,adminPaymentSettings,validatePaymentSettings,encryptSecret} from './payment-config.js';
 import {db,rows} from './db.js';
+import {canArchive,changeArchive} from './license-archive.js';
 import {gatewayRequest,validatePlan,verifiedPayment,nextStatus,safeHttps,paymentExpiry,cancelPendingPayment} from './bayargo.js';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,12 +23,12 @@ export async function applyPayment(order,payment,{detail=true,pool=db}={}) {
     verifiedPayment(locked,p);
     if(locked.status==='paid'){
       // Refunds require administrative review; never extend again.
-      await c.execute('UPDATE license_orders SET provider_status=?,expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP() WHERE id=?',[p.status,paymentExpiry(p.expires_at),order.id]);
+      await c.execute('UPDATE license_orders SET provider_status=?,expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),archived_at=NULL WHERE id=?',[p.status,paymentExpiry(p.expires_at),order.id]);
     } else {
       const incoming=nextStatus(p.status);
       // Checkout can reserve its provider ID, but only verified detail can activate.
       const status=paymentTransition(locked.status,incoming,detail);
-      await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at) WHERE id=?',[status,p.id,p.status,p.total_amount,safeHttps(p.payment_url),safeHttps(p.qris_image_url),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,paymentExpiry(p.expires_at),status,order.id]);
+      await c.execute('UPDATE license_orders SET status=?,provider_id=?,provider_status=?,total_amount=?,payment_url=COALESCE(?,payment_url),qris_image_url=COALESCE(?,qris_image_url),qris_payload=COALESCE(?,qris_payload),expires_at=COALESCE(?,expires_at),checked_at=UTC_TIMESTAMP(),paid_at=IF(?=\'paid\',UTC_TIMESTAMP(),paid_at),archived_at=IF(? IN (\'paid\',\'refunded\') OR ? IN (\'paid\',\'settled\',\'refunded\'),NULL,archived_at) WHERE id=?',[status,p.id,p.status,p.total_amount,safeHttps(p.payment_url),safeHttps(p.qris_image_url),typeof p.qris_payload==='string'&&p.qris_payload.length<=4096?p.qris_payload:null,paymentExpiry(p.expires_at),status,status,p.status,order.id]);
       if(status==='paid') await c.execute('UPDATE users SET expires_at=DATE_ADD(GREATEST(COALESCE(expires_at,UTC_TIMESTAMP()),UTC_TIMESTAMP()),INTERVAL ? DAY) WHERE id=?',[locked.days,locked.user_id]);
     }
     await c.commit();
@@ -77,7 +78,7 @@ async function cancelOrder(order){
 }
 export function registerLicenses(app,{auth,admin}) {
   app.get('/api/v1/plans',{preHandler:auth},async()=>({...publicPaymentSettings(await paymentConfig()),plans:await rows('SELECT id,days,price FROM plans WHERE active=1 ORDER BY days,id')}));
-  app.get('/api/v1/license/orders',{preHandler:auth},async req=>rows('SELECT '+publicColumns+' FROM license_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100',[req.account.id]));
+  app.get('/api/v1/license/orders',{preHandler:auth},async req=>rows('SELECT '+publicColumns+' FROM license_orders WHERE user_id=? AND (archived_at IS NULL OR paid_at IS NOT NULL OR status IN (\'paid\',\'refunded\')) ORDER BY created_at DESC LIMIT 100',[req.account.id]));
   app.post('/api/v1/license/orders',{preHandler:auth,config:{rateLimit:{max:6,timeWindow:'1 minute'}}},async req=>{
     const config=await paymentConfig();
     const {plan_id,id}=req.body||{};
@@ -124,7 +125,14 @@ export function registerLicenses(app,{auth,admin}) {
   app.get('/api/v1/admin/plans',{preHandler:admin},async()=>rows('SELECT * FROM plans ORDER BY days,id'));
   app.post('/api/v1/admin/plans',{preHandler:admin},async req=>{const p=validatePlan(req.body);const r=await rows('INSERT INTO plans(days,price,active) VALUES(?,?,?)',[p.days,p.price,p.active]);return {id:r.insertId}});
   app.patch('/api/v1/admin/plans/:id',{preHandler:admin},async req=>{const p=validatePlan(req.body);const r=await rows('UPDATE plans SET days=?,price=?,active=? WHERE id=?',[p.days,p.price,p.active,req.params.id]);if(!r.affectedRows)throw fail(404,'Paket tidak ditemukan');return {ok:true}});
-  app.get('/api/v1/admin/license/orders',{preHandler:admin},async()=>rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.created_at,o.expires_at,o.paid_at,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 200'));
+  app.get('/api/v1/admin/license/orders',{preHandler:admin},async req=>{
+    const view=req.query?.archive??'active';
+    const filters={active:'WHERE o.archived_at IS NULL',archived:'WHERE o.archived_at IS NOT NULL',all:''};
+    if(!['active','archived','all'].includes(view))throw fail(400,'Filter arsip tidak valid');
+    const orders=await rows('SELECT o.id,o.provider_id,o.days,o.amount,o.total_amount,o.status,o.provider_status,o.created_at,o.expires_at,o.paid_at,o.archived_at,u.name,u.email FROM license_orders o JOIN users u ON u.id=o.user_id '+filters[view]+' ORDER BY o.created_at DESC LIMIT 200');
+    return orders.map(o=>({...o,can_archive:canArchive(o)&&!o.archived_at}));
+  });
+  app.post('/api/v1/admin/license/orders/archive',{preHandler:admin,config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async req=>changeArchive(db,req.account.id,req.body));
   app.post('/api/v1/admin/license/orders/:id/check',{preHandler:admin,config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async req=>{
     if(!uuid.test(req.params.id||''))throw fail(400,'ID pesanan tidak valid');
     const [order]=await rows('SELECT * FROM license_orders WHERE id=?',[req.params.id]);

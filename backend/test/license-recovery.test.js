@@ -5,13 +5,13 @@ import {resolvePaymentSettings,adminPaymentSettings} from '../payment-config.js'
 import {gatewayRequest} from '../bayargo.js';
 const order={id:'389d8032-4fb8-401f-aab6-a8810dfd9b5a',amount:100000,days:30,user_id:1,provider_id:null,status:'pending'};
 const payment={id:'a56a258a-c67e-48bb-aa67-1f415073dba9',merchant_reference_id:order.id,amount:100000,total_amount:101000,currency:'IDR',payment_method_code:'qris',status:'paid'};
-function fakePool({failExtend=false}={}){
- let current={...order},snapshot,days=0,commits=0,rollbacks=0;
+function fakePool({failExtend=false,initial={}}={}){
+ let current={...order,...initial},snapshot,days=0,commits=0,rollbacks=0;
  const pool={getConnection:async()=>({
    beginTransaction:async()=>{snapshot={current:{...current},days}},
    execute:async(sql,args)=>{
      if(sql.startsWith('SELECT'))return [[{...current}]];
-     if(sql.startsWith('UPDATE license_orders SET status=')){current.status=args[0];current.provider_id=args[1];current.provider_status=args[2];current.expires_at=args[7]??current.expires_at;return [{affectedRows:1}]}
+     if(sql.startsWith('UPDATE license_orders SET status=')){current.status=args[0];current.provider_id=args[1];current.provider_status=args[2];current.expires_at=args[7]??current.expires_at;if(sql.includes("archived_at=IF")&&(["paid","refunded"].includes(args[9])||["paid","settled","refunded"].includes(args[10])))current.archived_at=null;return [{affectedRows:1}]}
      if(sql.startsWith('UPDATE license_orders SET provider_status=')){current.provider_status=args[0];current.expires_at=args[1]??current.expires_at;return [{affectedRows:1}]}
      if(sql.startsWith('UPDATE users')){if(failExtend)throw Error('DB write failed');days+=args[0];return [{affectedRows:1}]}
      assert.fail(sql);
@@ -60,4 +60,12 @@ test('persist provider deadline on create/detail and preserve it when omitted',a
  assert.equal(f.state().current.expires_at,'2026-12-04 10:30:00.000');
  await applyPayment(order,{...payment,status:'expired'},{pool:f.pool});
  assert.equal(f.state().current.status,'expired');assert.equal(f.state().days,0);
+});
+
+test('late confirmed payment restores archived invoice and extends once',async()=>{
+ const f=fakePool({initial:{status:'expired',archived_at:'2026-12-30',provider_id:payment.id}});
+ await applyPayment(order,payment,{pool:f.pool});
+ await applyPayment(order,payment,{pool:f.pool});
+ assert.equal(f.state().current.archived_at,null);
+ assert.equal(f.state().days,30);
 });

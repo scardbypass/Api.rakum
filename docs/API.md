@@ -438,3 +438,18 @@ curl -X PATCH "https://vista.scard-project.id/api/v1/admin/users/42" \
   -d '{"role":"admin"}'
 ```
 Respons: `{"ok":true}`. Role valid: admin atau user. Perubahan akun sendiri ditolak (403), perubahan role membatalkan sesi target, dan audit log mencatat tindakan. Jika pembayaran belum dapat dibatalkan atau status berubah, cek status lagi sebelum membuat transaksi baru.
+
+### Arsip invoice (admin)
+
+Semua endpoint menggunakan prefix `/api/v1` dan Authorization Bearer token admin.
+
+- `GET /admin/license/orders?archive=active|archived|all`: default active; maksimal 200 transaksi per tampilan. Respons setiap invoice memuat `archived_at` (null jika tidak diarsipkan) dan boolean `can_archive`.
+- `POST /admin/license/orders/archive`: arsip/pemulihan atomik, 1–100 UUID per request.
+
+Contoh body:
+
+```json
+{"ids":["389d8032-4fb8-401f-aab6-a8810dfd9b5a"],"action":"archive"}
+```
+
+Respons: `{"ok":true,"changed":1}`. Gunakan `"action":"restore"` untuk memulihkan. HTTP 400 untuk input tidak valid, 404 jika ID tidak ditemukan, 409 jika invoice tidak memenuhi syarat. Pending, lunas, refund dan status provider yang tidak konsisten tidak dapat diarsipkan. Operasi tidak menghapus data atau mengubah saldo/lisensi; invoice arsip tidak muncul dalam daftar riwayat pengguna. Rekonsiliasi yang menerima pembayaran/refund mengembalikan invoice ke daftar aktif.

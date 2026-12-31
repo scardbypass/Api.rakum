@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS license_orders (
   expires_at DATETIME(3) NULL,
   checked_at DATETIME NULL,
   paid_at DATETIME NULL,
+  archived_at DATETIME(3) NULL,
   INDEX license_orders_user (user_id,created_at),
   INDEX license_orders_pending (status,checked_at),
   FOREIGN KEY (user_id) REFERENCES users(id),

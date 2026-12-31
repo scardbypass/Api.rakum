@@ -209,3 +209,7 @@ database schema are unchanged. Build with `npm --prefix frontend run build`.
 Bot Baileys 7.3.1 berjalan di proses backend yang sama. Admin → Pengaturan → Bot WhatsApp: nomor, QR/pairing code, status, reconnect, pause dan hapus sesi. Pengguna → Akun → Vista Bot. Akses kalender mengikuti lisensi, katalog dan cache web.
 
 Upgrade: jalankan migrasi `022-whatsapp-bot.sql` dan instal dependency backend sebelum restart PM2. Lihat [panduan WhatsApp dan kontrak API](docs/WHATSAPP.md). Pengujian lokal: 70 unit test lulus dan build React berhasil; pairing WhatsApp serta database/Redis VPS belum diuji langsung.
+
+### Arsip invoice (admin)
+
+Jalankan `mariadb travelslot < migrations/023-license-order-archive.sql` sebelum restart backend versi ini (instalasi baru menggunakan schema.sql). Di Admin → Lisensi → Transaksi lisensi, pilih invoice gagal, batal atau kedaluwarsa dan tekan **Arsipkan**. Invoice pending harus diperiksa/dibatalkan melalui BayarGo dahulu. Tab Arsip memungkinkan pemulihan satu atau banyak invoice. Invoice lunas/refund tidak dapat diarsipkan; perubahan tercatat di audit_logs. Data transaksi tidak dihapus.
