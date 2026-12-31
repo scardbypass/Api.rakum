@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validatePlan,verifiedPayment,nextStatus,safeHttps,gatewayRequest,qrisProvider,qrisPaymentBody} from '../bayargo.js';
+import {validatePlan,verifiedPayment,nextStatus,safeHttps,gatewayRequest,qrisProvider,qrisPaymentBody,checkoutQrisProvider} from '../bayargo.js';
 const order={id:'389d8032-4fb8-401f-aab6-a8810dfd9b5a',amount:100000};
 const payment={id:'a56a258a-c67e-48bb-aa67-1f415073dba9',merchant_reference_id:order.id,amount:100000,total_amount:101000,currency:'IDR',payment_method_code:'qris',status:'paid'};
 test('admin validates typed package and allows disabling',()=>{assert.deepEqual(validatePlan({days:30,price:100000,active:false}),{days:30,price:100000,active:false});for(const b of [{days:0,price:100000,active:true},{days:30,price:-1,active:true},{days:30,price:1,active:'false'}])assert.throws(()=>validatePlan(b))});
@@ -48,4 +48,8 @@ test('provider errors are actionable conflicts and do not trigger replacement in
   }}),e=>e.statusCode===409&&e.message.includes(expected)&&!e.message.includes('private upstream'));
   assert.equal(calls,1);
  }
+});
+test('retry keeps the original checkout provider when merchant configuration changes',()=>{
+ assert.equal(checkoutQrisProvider({...order,checkout_provider:'mandiri'},'gopay'),'mandiri');
+ assert.equal(checkoutQrisProvider({...order,checkout_provider:null},'shopeepay'),'shopeepay');
 });

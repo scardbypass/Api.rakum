@@ -26,6 +26,18 @@ test('existing environment config remains fallback until admin saves',()=>{
  process.env.BAYARGO_ENABLED='true';process.env.BAYARGO_SECRET_KEY='sk_test_key';
  try{assert.equal(resolvePaymentSettings().mode,'bayargo');assert.equal(resolvePaymentSettings({mode:'off'}).mode,'off');assert.equal(resolvePaymentSettings({mode:'off'}).secret,'sk_test_key')}finally{delete process.env.BAYARGO_ENABLED;delete process.env.BAYARGO_SECRET_KEY}
 });
+test('merchant provider selection overrides env, is admin-only and is validated',()=>{
+ const previous=process.env.BAYARGO_QRIS_PROVIDER;process.env.BAYARGO_QRIS_PROVIDER='gopay';
+ try{
+  assert.equal(resolvePaymentSettings({}).qris_provider,'gopay');
+  const settings=resolvePaymentSettings({mode:'bayargo',qris_provider:'mandiri'});
+  assert.equal(settings.qris_provider,'mandiri');assert.equal(adminPaymentSettings(settings).qris_provider,'mandiri');
+  assert.equal(Object.hasOwn(publicPaymentSettings(settings),'qris_provider'),false);
+  assert.equal(validatePaymentSettings({mode:'bayargo',qris_provider:'shopeepay'},'sk_test','mandiri').qris_provider,'shopeepay');
+  assert.equal(validatePaymentSettings({mode:'off'},'sk_test','mandiri').qris_provider,'mandiri');
+  assert.throws(()=>validatePaymentSettings({mode:'bayargo',qris_provider:'other'},'sk_test'),{statusCode:400});
+ }finally{if(previous===undefined)delete process.env.BAYARGO_QRIS_PROVIDER;else process.env.BAYARGO_QRIS_PROVIDER=previous;}
+});
 test('stored gateway credential can verify previous orders independent of env switch (mock)',async()=>{
  const p=await gatewayRequest('/payments/mock',{secret:'sk_saved_key',fetcher:async(url,init)=>{assert.equal(init.headers.Authorization,'Bearer sk_saved_key');return {ok:true,json:async()=>({payment:{status:'pending'}})}}});assert.equal(p.status,'pending');
 });

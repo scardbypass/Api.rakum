@@ -218,3 +218,7 @@ Invoice pending lama tanpa ID BayarGo: Admin → Lisensi → Transaksi lisensi �
 
 
 Checkout tanpa ID/QR pembayaran otomatis kedaluwarsa secara lokal setelah 20 menit (worker 30 detik serta refresh riwayat). Riwayat dan merchant reference tetap ada untuk rekonsiliasi; deadline/status pembayaran BayarGo tidak dipalsukan. Tidak perlu migrasi tambahan.
+
+### QRIS provider BayarGo (admin)
+
+Existing MariaDB: run `mariadb travelslot < migrations/024-qris-provider.sql` before restarting the upgraded backend. In Admin → Pengaturan → Pembayaran lisensi, choose the QRIS provider marked active in your BayarGo merchant dashboard (Mandiri, GoPay or ShopeePay), then save. Database selection overrides `BAYARGO_QRIS_PROVIDER` for new checkouts; existing linked payments remain reconciled by payment ID and new checkout attempts retain their selected provider across retries. Vista does not detect merchant availability automatically. Direct cancellation is currently implemented only for GoPay; other providers continue gateway status verification. Do not create replacement orders for ambiguous payment attempts until reconciled.

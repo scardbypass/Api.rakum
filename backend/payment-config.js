@@ -20,20 +20,21 @@ export function normalizeManualPhone(value){
   if(!/^[1-9]\d{7,14}$/.test(n))throw fail(400,'Gunakan nomor WhatsApp dengan kode negara');
   return n;
 }
-export function validatePaymentSettings(body,currentSecret){
-  const {mode,secret_key,manual_phone}=body||{};
+export function validatePaymentSettings(body,currentSecret,currentProvider=process.env.BAYARGO_QRIS_PROVIDER||'gopay'){
+  const {mode,secret_key,manual_phone,qris_provider=currentProvider}=body||{};
   if(!['off','bayargo','manual'].includes(mode))throw fail(400,'Metode pembayaran tidak valid');
   if(secret_key!==undefined&&(typeof secret_key!=='string'||!/^sk_\S{5,500}$/.test(secret_key)))throw fail(400,'Secret Key BayarGo tidak valid');
   const phone=normalizeManualPhone(manual_phone);
   if(mode==='bayargo'&&!secret_key&&!currentSecret)throw fail(400,'Isi Secret Key BayarGo dahulu');
   if(mode==='manual'&&!phone)throw fail(400,'Isi nomor WhatsApp admin dahulu');
-  return {mode,phone,secret_key};
+  if(!['gopay','mandiri','shopeepay'].includes(qris_provider))throw fail(400,'Pilih provider QRIS yang aktif di merchant BayarGo');
+  return {mode,phone,secret_key,qris_provider};
 }
 export function resolvePaymentSettings(row){
   let secret='',secretError=false;
   try{secret=row?.secret_encrypted?decryptSecret(row.secret_encrypted):process.env.BAYARGO_SECRET_KEY||''}catch{secretError=true}
-  return {mode:row?.mode||(process.env.BAYARGO_ENABLED==='true'&&secret?'bayargo':'off'),secret,phone:row?.manual_phone||null,secretError};
+  return {mode:row?.mode||(process.env.BAYARGO_ENABLED==='true'&&secret?'bayargo':'off'),secret,phone:row?.manual_phone||null,secretError,qris_provider:row?.qris_provider||process.env.BAYARGO_QRIS_PROVIDER||'gopay'};
 
 }
 export function publicPaymentSettings(config){return {mode:config.mode,enabled:config.mode==='bayargo'&&!!config.secret,manual_phone:config.mode==='manual'?config.phone:null}}
-export function adminPaymentSettings(config){return {...publicPaymentSettings(config),manual_phone:config.phone,has_secret:!!config.secret,...(config.secretError?{secret_error:true}:{})}}
+export function adminPaymentSettings(config){return {...publicPaymentSettings(config),manual_phone:config.phone,has_secret:!!config.secret,qris_provider:config.qris_provider,...(config.secretError?{secret_error:true}:{})}}

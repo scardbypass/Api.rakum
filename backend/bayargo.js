@@ -8,6 +8,9 @@ export function qrisProvider(value=process.env.BAYARGO_QRIS_PROVIDER||'gopay') {
   if(!['gopay','shopeepay','mandiri'].includes(value))throw fail(409,'Provider QRIS BayarGo tidak valid. Hubungi admin.');
   return value;
 }
+export function checkoutQrisProvider(order,configuredProvider) {
+  return qrisProvider(order.checkout_provider||configuredProvider);
+}
 export function qrisPaymentBody(order,provider=qrisProvider()) {
   return {amount:order.amount,currency:'IDR',payment_method:'qris',provider:qrisProvider(provider),merchant_reference_id:order.id};
 }
